@@ -10,7 +10,7 @@ const part = (gb, role, p = [0, 0, 0], m = M.litDS, extra = {}) => ({ geo: gb.bu
 // ---------- 몸 형태별 빌더 (길이 1 기준, 머리는 +Z) ----------
 // ---------- 유선형 몸통 / 피부 / 헤엄 셰이더 ----------
 const _a = new THREE.Color(), _b = new THREE.Color();
-function tube(f, n = 26, m = 16) {
+export function tube(f, n = 26, m = 16) {
   const pos = [], idx = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n, [w, hu, hd, yc] = f(t), z = 0.5 - t;
@@ -20,7 +20,7 @@ function tube(f, n = 26, m = 16) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 // 등은 어둡고 배는 밝은 역그늘색 + 얼룩
-function skin(c, belly, pat, mott = 0.22) {
+export function skin(c, belly, pat, mott = 0.22) {
   return (v, n) => {
     _a.set(pat ? (pat(v, n) ?? c) : c);
     if (belly !== undefined) { let k = clamp((0.2 - n.y) / 0.7, 0, 1); k = k * k * (3 - 2 * k); _a.lerp(_b.set(belly), k); }

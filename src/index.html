@@ -11,7 +11,7 @@
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 html,body{margin:0;height:100%;overflow:hidden;background:#021520;color:#e8f6fa;font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
-canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #hud{position:fixed;inset:0;pointer-events:none;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:none}
 #hud>*{position:absolute}
 .panel{background:rgba(2,22,34,.55);border:1px solid rgba(140,230,255,.25);border-radius:12px;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
@@ -34,10 +34,10 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #warn{left:50%;top:22%;transform:translateX(-50%);font-size:15px;font-weight:700;color:#ffd0c0;text-shadow:0 0 12px #ff3a2a,0 1px 3px #000;text-align:center;white-space:nowrap;opacity:0;transition:opacity .25s}
 #zone{left:50%;top:32%;transform:translateX(-50%);font-size:30px;font-weight:800;letter-spacing:6px;text-shadow:0 2px 14px rgba(0,0,0,.8);opacity:0;transition:opacity 1.2s;white-space:nowrap;text-align:center}
 #zone small{display:block;font-size:13px;letter-spacing:2px;font-weight:500;opacity:.85;margin-top:6px}
-#toasts{left:50%;bottom:26%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;width:90%}
-.toast{padding:8px 14px;font-size:13px;font-weight:600;animation:tin .3s;text-align:center;max-width:100%}
+#toasts{right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 48px);display:flex;flex-direction:column;gap:5px;align-items:flex-end;width:min(250px,42%)}
+.toast{padding:6px 10px;font-size:11.5px;font-weight:600;animation:tin .3s;text-align:right;max-width:100%;line-height:1.35}.toast.red{border-color:rgba(255,120,100,.6);color:#ffd0c0}#mis{padding:6px 10px;font-size:11px;color:#ffe08a;text-align:right;font-weight:600}
 .toast small{display:block;font-weight:400;opacity:.85;font-size:11px;margin-top:2px}
-@keyframes tin{from{opacity:0;transform:translateY(10px)}}
+@keyframes tin{from{opacity:0;transform:translateX(20px)}}
 #joy{left:0;bottom:0;width:48%;height:60%}
 #joyb{position:absolute;width:110px;height:110px;border-radius:50%;border:2px solid rgba(160,235,255,.35);background:rgba(160,235,255,.06);left:max(28px,env(safe-area-inset-left));bottom:max(28px,env(safe-area-inset-bottom))}
 #joyk{position:absolute;width:48px;height:48px;border-radius:50%;background:rgba(160,235,255,.45);left:31px;top:31px}
@@ -89,7 +89,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div id="vig"></div><div id="red"></div>
   <div id="joy"><div id="joyb"><div id="joyk"></div></div></div>
   <div id="stat" class="panel">
-    <div id="depth">0m<small></small></div><div style="font-size:10px;opacity:.8;margin-top:3px;display:flex;align-items:center;gap:5px"><span id="arrow"></span>먼바다 방향</div><div id="mis" style="font-size:10.5px;color:#ffe08a;margin-top:4px;max-width:200px;line-height:1.3"></div>
+    <div id="depth">0m<small></small></div><div style="font-size:10px;opacity:.8;margin-top:3px;display:flex;align-items:center;gap:5px"><span id="arrow"></span>먼바다 방향</div>
   </div>
   <div id="top">
     <button class="tb panel" id="bfull">전체</button>
@@ -102,7 +102,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div id="scanlbl"></div>
   <div id="warn"></div>
   <div id="zone"></div>
-  <div id="toasts"></div>
+  <div id="toasts"><div id="mis" class="panel" style="order:-1"></div></div>
   <div id="btns">
     <button class="ab big" id="bboost">부스트</button>
     <button class="ab big atk" id="battack">공격</button>
@@ -112,7 +112,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="grab"><div>촉수에 붙잡혔다!</div><button id="bgrab">연타!</button><div id="grabn"></div></div>
 <div class="ov" id="codex"><div class="box panel"><h2><span>바다 생물 도감 <span id="ccount2"></span></span><button data-close>닫기</button></h2><div class="sub">화면 가운데 조준점을 생물에 맞추고 가까이 다가가면 자동으로 스캔됩니다.</div><div id="cgrid"></div></div></div>
 <div class="ov" id="lab"><div class="box panel"><h2><span>연구소 · 장비 강화</span><button data-close>닫기</button></h2><div class="sub">보유 연구 포인트 <b id="rp2"></b>P · 생물 스캔과 보물 수집으로 포인트를 얻습니다.</div><div id="ulist"></div></div></div>
-<div class="ov" id="settings"><div class="box panel"><h2><span>설정 · 무기 선택</span><button data-close>닫기</button></h2><div class="sub">원거리 무기 5종 중 하나를 고르세요. (PC: 숫자 1~5)</div><div style="overflow-y:auto;touch-action:pan-y"><div id="wlist" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px"></div><div class="up" style="margin-top:8px"><div><b>시점 감도</b><input id="sens" type="range" min="0.4" max="2.2" step="0.1" style="width:100%"></div></div></div></div></div>
+<div class="ov" id="settings"><div class="box panel"><h2><span>설정 · 무기 선택</span><button data-close>닫기</button></h2><div class="sub">원거리 무기 10종 중 하나를 고르세요. (PC: 숫자 1~9, 0)</div><div style="overflow-y:auto;touch-action:pan-y"><div id="wlist" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px"></div><div class="up" style="margin-top:8px"><div><b>탐조등</b>심해에서 앞을 비춥니다</div><button class="btn" id="optlight"></button></div><div class="up" style="margin-top:8px"><div><b>심해 밝기 보정</b>깊은 바다를 더 밝게 보여 줍니다</div><button class="btn" id="optbright"></button></div><div class="up" style="margin-top:8px"><div><b>시점 감도</b><input id="sens" type="range" min="0.4" max="2.2" step="0.1" style="width:100%"></div></div></div></div></div>
 <div class="ov" id="map"><div class="box panel"><h2><span>해저 지도</span><button data-close>닫기</button></h2><div class="sub" id="mapinfo"></div><canvas id="mapc" style="width:100%;max-height:62vh;object-fit:contain;border-radius:10px;display:block"></canvas></div></div>
 <div class="ov" id="msg"><div class="box panel"><h2 id="msgt"></h2><p id="msgp"></p><button class="btn" id="msgb">계속</button></div></div>
 <div class="ov" id="title">
@@ -120,7 +120,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   <p>햇빛 가득한 산호초에서 칠흑 같은 해구까지.<br>바다 생물을 스캔해 도감을 채우고, 심해의 전설을 찾아 떠나세요.</p>
   <button class="btn" id="start">탐험 시작</button>
   <button class="tb panel" id="bset0" style="pointer-events:auto">설정 · 무기 선택</button>
-  <div class="how">왼쪽 화면: 이동 · 오른쪽 화면: 시점 · 조준하면 자동 스캔 · 공격 버튼: 작살<br>PC: WASD 이동, 마우스 드래그 시점, Shift 부스트, F 공격, 1~5 무기, M 지도, Space/C 상승·하강</div>
+  <div class="how">왼쪽 화면: 이동 · 오른쪽 화면: 시점 · 조준하면 자동 스캔 · 공격 버튼: 작살<br>PC: WASD 이동, 마우스 드래그 시점, Shift 부스트, F 공격, 1~0 무기, M 지도, Space/C 상승·하강</div>
   <div id="rot">가로 화면으로 돌리면 더 넓게 볼 수 있어요</div>
 </div>
 <script>/*__JS__*/</script>

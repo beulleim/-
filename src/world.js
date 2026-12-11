@@ -31,7 +31,7 @@ export function floorY(x, z) {
   }
   // 크라켄 둥지: 움푹한 분화구
   const kd = Math.hypot(x - KRAKEN_POS.x, z - KRAKEN_POS.z);
-  if (kd < 90) { const k = 1 - kd / 90; h = lerp(h, 540, k * k * (3 - 2 * k)); }
+  if (kd < 200) { const k = 1 - kd / 200; h = lerp(h, 600, k * k * (3 - 2 * k)); }
   return -Math.max(2.5, h);
 }
 
