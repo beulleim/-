@@ -28,7 +28,9 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          RESEARCH_MODEL: ${{ vars.RESEARCH_MODEL }}
+          MAX_BUDGET_USD: ${{ vars.MAX_BUDGET_USD }}
       - name: 이미 보고한 URL 목록 저장
         if: always()
         run: |

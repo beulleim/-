@@ -5,9 +5,9 @@
     "start": "node bot.mjs"
   },
   "license": "ISC",
-  "dependencies": {
-    "@anthropic-ai/sdk": "^1.20.0"
-  },
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.341"
+  }
 }

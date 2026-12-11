@@ -1,6 +1,6 @@
 // 텔레그램 봇에 메시지가 오면 수익화 리서치를 돌려 결과를 보낸다.
 // GitHub Actions에서 몇 분마다 실행된다. 상태는 Telegram 자체(getUpdates offset)와 seen-urls.txt에 둔다.
-import Anthropic from "@anthropic-ai/sdk";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
@@ -52,38 +52,36 @@ function buildPrompt() {
     .replaceAll("{{SEEN_URLS}}", seen || "(없음)");
 }
 
-async function research() {
-  const client = new Anthropic();
-  const messages = [{ role: "user", content: buildPrompt() }];
-  let response;
-  // 서버 도구(웹 검색/페치)가 길어지면 pause_turn으로 멈추므로 이어서 요청한다.
-  for (let i = 0; i < 8; i++) {
-    const stream = client.beta.messages.stream({
-      model: "claude-opus-5-5",
-      max_tokens: 64000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "high" },
-      tools: [
-        { type: "web_search_20260318", name: "web_search", max_uses: 30 },
-        { type: "web_fetch_20260318", name: "web_fetch", max_uses: 20 },
-      ],
-      messages,
-    });
-    response = await stream.finalMessage();
-    if (response.stop_reason !== "pause_turn") break;
-    messages.push({ role: "assistant", content: response.content });
+// Claude Code를 구독 토큰(CLAUDE_CODE_OAUTH_TOKEN)으로 실행한다. API 요금이 아니라 구독 사용 한도에서 차감된다.
+// 한도를 지키려고 웹 도구만 허용하고, 모델과 1회 사용량 상한(환산 달러)을 건다.
+function research() {
+  const model = process.env.RESEARCH_MODEL || "sonnet";
+  const budget = process.env.MAX_BUDGET_USD || "1.5";
+  const out = spawnSync(
+    "npx",
+    [
+      "claude", "-p",
+      "--model", model,
+      "--output-format", "json",
+      "--max-budget-usd", budget,
+      "--allowedTools", "WebSearch", "WebFetch",
+      "--permission-mode", "dontAsk",
+    ],
+    { input: buildPrompt(), encoding: "utf8", maxBuffer: 50 * 1024 * 1024, timeout: 40 * 60 * 1000 },
+  );
+  if (out.error) throw out.error;
+  let result;
+  try {
+    result = JSON.parse(out.stdout);
+  } catch {
+    throw new Error(`Claude Code 출력 해석 실패 (종료코드 ${out.status}): ${(out.stderr || out.stdout).slice(-500)}`);
   }
-  if (response.stop_reason === "refusal") {
-    throw new Error(`모델이 요청을 거절했습니다: ${response.stop_details?.explanation ?? ""}`);
+  console.log(`subtype=${result.subtype} turns=${result.num_turns} 환산비용=$${result.total_cost_usd}`);
+  const text = (result.result ?? "").trim();
+  if (result.subtype === "error_max_budget_usd") {
+    throw new Error(`1회 사용량 상한($${budget} 환산)에 닿아 중단했습니다. MAX_BUDGET_USD를 올리거나 조사량을 줄이세요.`);
   }
-  // 마지막 텍스트 블록 묶음이 보고 본문이다.
-  const text = response.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text)
-    .join("")
-    .trim();
-  if (!text) throw new Error(`보고 본문이 비었습니다 (stop_reason: ${response.stop_reason}).`);
+  if (result.is_error || !text) throw new Error(`조사 실패: ${result.subtype} ${text.slice(0, 300)}`);
   return text;
 }
 
