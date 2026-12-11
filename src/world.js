@@ -9,6 +9,7 @@ const PI = Math.PI, H = PI / 2;
 const PROF = [[-220, 1], [-120, 8], [0, 18], [100, 28], [350, 52], [430, 72], [520, 200], [700, 265], [900, 400], [1100, 445], [1250, 560], [1380, 640], [1460, 800], [1640, 812], [1720, 640], [1820, 480]];
 export const ZMIN = -150, ZMAX = 1760;
 export const KRAKEN_POS = new THREE.Vector3(40, 0, 1185);
+export const SITES = [{ id: 'crystal', name: '수정 동굴', x: 190, z: 265 }, { id: 'fleet', name: '난파 함대', x: -170, z: 585 }, { id: 'city', name: '침몰한 도시', x: 150, z: 930 }, { id: 'grave', name: '고래 무덤', x: -150, z: 1290 }];
 
 function prof(z) {
   if (z <= PROF[0][0]) return PROF[0][1];
@@ -240,6 +241,7 @@ export class World {
       const g2 = new GB();
       if (type === 'chest') { g2.add(G.box, mat([0, 0.3, 0], 0, [1, 0.6, 0.7]), 0xffc83a); g2.add(G.cyl, mat([0, 0.6, 0], [0, 0, H], [0.35, 1, 0.35]), 0xffe27a); }
       else if (type === 'pearl') g2.add(G.sphHi, mat([0, 0.5, 0], 0, 0.35), 0xfff4ff);
+      else if (type === 'log') { g2.add(G.cyl, mat([0, 0.5, 0], [0, 0, 0.5], [0.16, 0.6, 0.16]), 0xffe27a); g2.add(G.sph, mat([-0.17, 0.85, 0], 0, 0.1), 0xfff6c8); }
       else { g2.add(G.ico, mat([0, 0.7, 0], 0, [0.35, 0.6, 0.35]), 0x4affe0); }
       const m = new THREE.Mesh(g2.build(), M.glow); m.position.set(x, y, z); group.add(m);
       this.treasures.push({ id, chunk: key, mesh: m, pos: m.position, type, val });
@@ -277,11 +279,20 @@ export class World {
         for (let i = 0; i < 3; i++) { const h = 4 + r() * 7, px = x + (r() - 0.5) * 5, pz = z + (r() - 0.5) * 5; gb.add(ROCK_LO[i], mat([px, y + h / 2 - 0.5, pz], 0, [1 + r(), h * 0.6, 1 + r()]), 0x26221e); gl.add(G.sph, mat([px, y + h * 1.05 - 0.5, pz], 0, [0.3, 0.2, 0.3]), 0xff7a2a); }
       }
     }
+    // 숨겨진 장소
+    for (const st of SITES) if (st.x >= ox && st.x < ox + CH && st.z >= oz && st.z < oz + CH) {
+      const x = st.x, z = st.z, y = floorY(x, z);
+      if (st.id === 'crystal') { for (let i = 0; i < 7; i++) { const a = i / 7 * 6.3, px = x + Math.cos(a) * 11, pz = z + Math.sin(a) * 11; if (i !== 0) formation(gb, r, px, y, pz, 5, rockCol, 2.4); for (let k = 0; k < 5; k++) { const cx2 = x + Math.cos(a + k) * (3 + k * 1.6), cz2 = z + Math.sin(a + k) * (3 + k * 1.6); gl.add(G.cone, dirMat([cx2, floorY(cx2, cz2) - 0.3, cz2], [r() - 0.5, 1.4, r() - 0.5], 1.5 + r() * 3.5, 0.3 + r() * 0.3), pick(r, [0x4affe0, 0xc87aff, 0x7ac8ff, 0xff7ae0])); } } }
+      else if (st.id === 'fleet') { for (let i = 0; i < 3; i++) { const px = x + (i - 1) * 24, pz = z + (i % 2) * 16 - 8; wreck(gb, r, px, floorY(px, pz), pz); if (i !== 1) tre(px + 3, floorY(px + 3, pz) + 0.6, pz, 'chest', 45, 6 + i); } }
+      else if (st.id === 'city') { for (let i = 0; i < 4; i++) { const px = x + (i % 2 ? 1 : -1) * 16, pz = z + (i < 2 ? 1 : -1) * 16; ruins(gb, gl, r, px, floorY(px, pz), pz); } gb.add(G.cyl, mat([x, y + 6, z], 0, [2.2, 13, 2.2]), 0x7a8478); gb.add(G.sphHi, mat([x, y + 14.5, z], 0, [2.4, 3, 2.4]), 0x8a9488); for (const s2 of [1, -1]) { gb.add(G.cyl, mat([x + s2 * 3.4, y + 9, z], [0, 0, s2 * 0.5], [0.7, 7, 0.7]), 0x7a8478); gl.add(G.sph, mat([x + s2 * 0.9, y + 15, z + 2.1], 0, 0.35), 0x4affe0); } }
+      else { for (let i = 0; i < 5; i++) { const a = i / 5 * 6.3, px = x + Math.cos(a) * 16, pz = z + Math.sin(a) * 16; bones(gb, r, px, floorY(px, pz), pz); for (let k = 0; k < 4; k++) gl.add(G.sph, mat([px + (r() - 0.5) * 9, floorY(px, pz) + 0.3, pz + (r() - 0.5) * 9], 0, 0.14), 0x9affea); } }
+      tre(x, y + 1.2, z, 'relic', 110, 8); tre(x + 2.5, y + 0.6, z + 1.5, 'log', 20, 9);
+    }
     // 랜드마크
     const lm = r();
-    if (D > 35 && D < 480 && lm < 0.13) { const [x, y, z] = at(); wreck(gb, r, x, y, z); tre(x + 3, y + 0.5, z + 2, 'chest', 20 + Math.floor(D / 8), 1); }
+    if (D > 35 && D < 480 && lm < 0.13) { const [x, y, z] = at(); wreck(gb, r, x, y, z); tre(x + 3, y + 0.5, z + 2, 'chest', 20 + Math.floor(D / 8), 1); if (r() < 0.6) tre(x - 3, y + 0.6, z - 2, 'log', 15, 4); }
     else if (D > 120 && lm < 0.22) { const [x, y, z] = at(); bones(gb, r, x, y, z); }
-    else if (D > 240 && lm < 0.34) { const [x, y, z] = at(); ruins(gb, gl, r, x, y, z); tre(x, y + 3.5, z, 'relic', 40 + Math.floor(D / 6), 2); }
+    else if (D > 240 && lm < 0.34) { const [x, y, z] = at(); ruins(gb, gl, r, x, y, z); tre(x, y + 3.5, z, 'relic', 40 + Math.floor(D / 6), 2); if (r() < 0.6) tre(x + 4, y + 0.6, z, 'log', 15, 5); }
     if (r() < 0.3) { const [x, y, z] = at(); tre(x, y + 0.2, z, D < 80 ? 'pearl' : 'relic', 8 + Math.floor(D / 12), 3); }
     // 산소 기포 샘
     if (D > 25 && r() < (D > 300 ? 0.4 : 0.28)) {

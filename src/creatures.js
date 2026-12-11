@@ -124,7 +124,7 @@ function whale(o) {
 function ray(o) {
   const c = o.c, span = o.span ?? 0.5, g = new GB();
   const pat = o.spots !== undefined ? (v, n) => (n.y > 0 && hash2(Math.floor(v.x * 22), Math.floor(v.z * 22)) > 0.76 ? o.spots : c) : null;
-  g.add(tube((t) => { const b = Math.pow(Math.sin(PI * Math.pow(t, 0.8)), 0.7), wing = t < 0.42 ? Math.pow(t / 0.42, 1.25) : Math.pow(1 - (t - 0.42) / 0.58, 1.7); return [0.06 * b + span * wing, 0.055 * b, 0.035 * b, 0]; }, 30, 24), mat([0, 0, 0.06], 0, [1, 1, 0.72]), skin(c, o.belly ?? 0xf0f0f0, pat, 0.12));
+  g.add(tube((t) => { const b = Math.pow(Math.sin(PI * Math.pow(t, 0.8)), 0.7), wing = t < 0.42 ? Math.pow(t / 0.42, 1.25) : Math.pow(Math.max(0, 1 - (t - 0.42) / 0.58), 1.7); return [0.06 * b + span * wing, 0.055 * b, 0.035 * b, 0]; }, 30, 24), mat([0, 0, 0.06], 0, [1, 1, 0.72]), skin(c, o.belly ?? 0xf0f0f0, pat, 0.12));
   g.add(G.cone, mat([0, 0, -0.6], [-H, 0, 0], [0.012, 0.65, 0.012]), shade(c, 0.8));
   for (const s of [1, -1]) if (o.manta) g.add(G.sph, mat([s * 0.075, -0.01, 0.43], [0, s * 0.3, 0], [0.018, 0.035, 0.08]), c);
   eye(g, o.manta ? 0.1 : 0.05, 0.04, 0.3, 0.014);
@@ -416,9 +416,14 @@ const S = [
   ['leviathan', '레비아탄', 'serpent', { c: 0x12202a, stripes: 0x0a141c, belly: 0x2a4a5a, r: 0.03, tall: 1.2, n: 28, plates: 0x1a3a4a, horns: 0xc8d8d0, teeth: 1, glow: 0x3affd0, eyeGlow: 0xff3a2a, jaw: 1.3, gape: 0.5, amp: 0.035 }, 170, 600, 900, 'boss', 6, '해구의 주인. 세상의 끝에서 잠들어 있던 바다의 용.', {}],
 ];
 
-// 상어·고래·포식자는 확실히 크게
-const BIG = (b, beh) => (beh === 'boss' ? 1 : b === 'shark' ? 1.7 : beh === 'hunter' || beh === 'ambush' ? 1.6 : beh === 'giant' ? 1.6 : 1);
-export const SPECIES = S.map(([id, name, builder, opts, size, d0, d1, beh, rar, desc, x]) => ({ id, name, builder, opts, size: Math.round(size * BIG(builder, beh) * 10) / 10, d0, d1, beh, rar, desc, ...x }));
+// 실제로 큰 생물일수록 더 크게 (최대 10배)
+const MUL = (size, b, beh, id) => { if (beh === 'boss') return id === 'leviathan' ? 2.5 : 1; let m = clamp(1 + (size - 2.5) * 0.5, 1, 10); if (b === 'shark' || beh === 'hunter' || beh === 'ambush' || beh === 'giant') m = Math.max(m, 1.6); return m; };
+// 종별 유영 속도 (m/s)
+const SPD = { sailfish: 16, marlin: 13, swordfish: 12, mako: 12, tuna: 11, xiph: 10, mahi: 9, dolphin: 9, barracuda: 9, orca: 8.5, falsekiller: 8, salmonshark: 8, trevally: 8, sealion: 8, leopardseal: 8, mosa: 8, tylo: 8, greatwhite: 7, thresher: 7, megalodon: 7, lio: 7, kronos: 7, humboldt: 7, silky: 6, basilo: 6, dunk: 6, bull: 5.5, hammerhead: 5.5, tiger: 5, bluewhale: 5, croc: 5, mackerel: 5, helico: 5, whitetip: 4, manta: 4, narwhal: 4, giantsquid: 4, plesio: 4, seasnake: 4, humpback: 3.5, sperm: 3.5, sardine: 3.5, sevengill: 3.5, loosejaw: 3.5, beluga: 3, otter: 3, reefshark: 3, sawshark: 3, sawfish: 3, colossal: 3, viper: 3, cameroceras: 3, goblin: 2.5, stingray: 2.5, leopard: 2.5, dragonfish: 2.5, turtle: 2.2, whaleshark: 2.2, parrot: 2, lantern: 2, frilled: 2, fangtooth: 2, tang: 1.8, butterfly: 1.8, angel: 1.6, dugong: 1.5, cuttle: 1.5, oarfish: 1.5, kelpbass: 1.5, garibaldi: 1.5, hatchet: 1.5, giantmoray: 1.5, watcher: 1.5, clown: 1.2, sunfish: 1.2, moray: 1.2, gulper: 1.2, puffer: 1, octopus: 1, coelacanth: 1, torpedo: 1, wobbegong: 1, wolfeel: 1, lion: 0.8, greenland: 0.8, snailfish: 0.8, angler: 0.6, bigfin: 0.5, seahorse: 0.3, stonefish: 0.3 };
+// 종별 습성
+const TRAIT = { puffer: 'inflate', octopus: 'ink hover', cuttle: 'ink jet', bluering: 'blink hover', giantsquid: 'ink jet', colossal: 'jet blink', humboldt: 'jet blink', vampire: 'blink', cameroceras: 'jet', sailfish: 'burst', marlin: 'burst', swordfish: 'burst', mako: 'burst', tuna: 'burst ball', xiph: 'burst', mahi: 'burst', barracuda: 'burst', manta: 'loop', sealion: 'loop', dolphin: 'loop', otter: 'loop', leopardseal: 'loop', humpback: 'breach', bluewhale: 'breach', sperm: 'breach', orca: 'breach', beluga: 'breach', narwhal: 'breach', turtle: 'breach', dugong: 'breach', angler: 'blink', watcher: 'blink', viper: 'blink', dragonfish: 'blink', loosejaw: 'blink', gulper: 'blink', bigfin: 'blink', sardine: 'ball', mackerel: 'ball', lantern: 'ball', hatchet: 'ball', moray: 'hover', seahorse: 'hover', lion: 'hover', stonefish: 'hover', giantmoray: 'hover', wolfeel: 'hover', wobbegong: 'hover', clown: 'dart hover', tang: 'dart', butterfly: 'dart', garibaldi: 'dart', angel: 'dart', trevally: 'burst' };
+export const TRAIT_NAME = { inflate: '위협받으면 몸을 부풀림', ink: '먹물을 뿜고 달아남', jet: '물을 뿜어 뒤로 추진', burst: '순간 가속 질주', loop: '빙글빙글 재주넘기', breach: '수면으로 올라와 숨을 쉼', blink: '발광기관을 깜빡임', ball: '위협받으면 공처럼 뭉침', hover: '제 구역을 지킴', dart: '쏜살같이 방향 전환' };
+export const SPECIES = S.map(([id, name, builder, opts, size, d0, d1, beh, rar, desc, x]) => { const sz = size * MUL(size, builder, beh, id); return { id, name, builder, opts, size: sz >= 10 ? Math.round(sz) : Math.round(sz * 10) / 10, d0, d1, beh, rar, desc, spd: SPD[id], traits: (TRAIT[id] || '').split(' ').filter(Boolean), ...x }; });
 export const SP = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 export const RAR_NAME = ['', '흔함', '보통', '희귀', '매우 희귀', '전설', '신화'];
 export const RAR_PTS = [0, 5, 12, 30, 70, 160, 400];

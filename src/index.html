@@ -23,11 +23,11 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .lbl{font-size:10px;opacity:.8;margin-top:5px;display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
 #o2 i{background:linear-gradient(90deg,#5fe3ff,#b8f6ff)}#hp i{background:linear-gradient(90deg,#ffb84a,#ffe08a)}
 #goal{font-size:11px;opacity:.85;margin-top:7px;max-width:210px;line-height:1.35}
-#top{right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;gap:8px;pointer-events:auto;align-items:center}
-.tb{pointer-events:auto;font:inherit;color:inherit;padding:9px 12px;font-size:13px;font-weight:600;min-height:40px;cursor:pointer}
+#top{right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:62%;pointer-events:auto;align-items:center}
+.tb{pointer-events:auto;font:inherit;color:inherit;padding:8px 10px;font-size:12.5px;font-weight:600;min-height:40px;cursor:pointer}
 .tb b{color:#7ff0ff}
 #compass{left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);padding:5px 12px;font-size:11px;display:flex;align-items:center;gap:6px}
-#arrow{display:inline-block;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:13px solid #7ff0ff}
+#arrow{display:inline-block;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:11px solid #7ff0ff}
 #ret{left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px}
 #ret svg{width:100%;height:100%;overflow:visible}
 #scanlbl{left:50%;top:calc(50% + 34px);transform:translateX(-50%);font-size:13px;font-weight:600;text-shadow:0 1px 4px #000;white-space:nowrap;text-align:center}
@@ -38,7 +38,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .toast{padding:8px 14px;font-size:13px;font-weight:600;animation:tin .3s;text-align:center;max-width:100%}
 .toast small{display:block;font-weight:400;opacity:.85;font-size:11px;margin-top:2px}
 @keyframes tin{from{opacity:0;transform:translateY(10px)}}
-#joy{left:0;bottom:0;width:44%;height:60%}
+#joy{left:0;bottom:0;width:48%;height:60%}
 #joyb{position:absolute;width:110px;height:110px;border-radius:50%;border:2px solid rgba(160,235,255,.35);background:rgba(160,235,255,.06);left:max(28px,env(safe-area-inset-left));bottom:max(28px,env(safe-area-inset-bottom))}
 #joyk{position:absolute;width:48px;height:48px;border-radius:50%;background:rgba(160,235,255,.45);left:31px;top:31px}
 #btns{right:max(18px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));display:flex;gap:14px;align-items:flex-end;pointer-events:auto}
@@ -89,11 +89,12 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div id="vig"></div><div id="red"></div>
   <div id="joy"><div id="joyb"><div id="joyk"></div></div></div>
   <div id="stat" class="panel">
-    <div id="depth">0m<small></small></div>
+    <div id="depth">0m<small></small></div><div style="font-size:10px;opacity:.8;margin-top:3px;display:flex;align-items:center;gap:5px"><span id="arrow"></span>먼바다 방향</div><div id="mis" style="font-size:10.5px;color:#ffe08a;margin-top:4px;max-width:200px;line-height:1.3"></div>
   </div>
-  <div id="compass" class="panel"><span id="arrow"></span><span>먼바다</span></div>
   <div id="top">
-    <button class="tb panel" id="bfull">전체화면</button>
+    <button class="tb panel" id="bfull">전체</button>
+    <button class="tb panel" id="bmap">지도</button>
+    <button class="tb panel" id="bset">설정</button>
     <button class="tb panel" id="bcodex">도감 <b id="ccount">0</b></button>
     <button class="tb panel" id="blab">연구소 <b id="rp">0</b>P</button>
   </div>
@@ -111,12 +112,15 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div id="grab"><div>촉수에 붙잡혔다!</div><button id="bgrab">연타!</button><div id="grabn"></div></div>
 <div class="ov" id="codex"><div class="box panel"><h2><span>바다 생물 도감 <span id="ccount2"></span></span><button data-close>닫기</button></h2><div class="sub">화면 가운데 조준점을 생물에 맞추고 가까이 다가가면 자동으로 스캔됩니다.</div><div id="cgrid"></div></div></div>
 <div class="ov" id="lab"><div class="box panel"><h2><span>연구소 · 장비 강화</span><button data-close>닫기</button></h2><div class="sub">보유 연구 포인트 <b id="rp2"></b>P · 생물 스캔과 보물 수집으로 포인트를 얻습니다.</div><div id="ulist"></div></div></div>
+<div class="ov" id="settings"><div class="box panel"><h2><span>설정 · 무기 선택</span><button data-close>닫기</button></h2><div class="sub">원거리 무기 5종 중 하나를 고르세요. (PC: 숫자 1~5)</div><div style="overflow-y:auto;touch-action:pan-y"><div id="wlist" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px"></div><div class="up" style="margin-top:8px"><div><b>시점 감도</b><input id="sens" type="range" min="0.4" max="2.2" step="0.1" style="width:100%"></div></div></div></div></div>
+<div class="ov" id="map"><div class="box panel"><h2><span>해저 지도</span><button data-close>닫기</button></h2><div class="sub" id="mapinfo"></div><canvas id="mapc" style="width:100%;max-height:62vh;object-fit:contain;border-radius:10px;display:block"></canvas></div></div>
 <div class="ov" id="msg"><div class="box panel"><h2 id="msgt"></h2><p id="msgp"></p><button class="btn" id="msgb">계속</button></div></div>
 <div class="ov" id="title">
   <h1>성우의 바닷속탐험기</h1>
   <p>햇빛 가득한 산호초에서 칠흑 같은 해구까지.<br>바다 생물을 스캔해 도감을 채우고, 심해의 전설을 찾아 떠나세요.</p>
   <button class="btn" id="start">탐험 시작</button>
-  <div class="how">왼쪽 화면: 이동 · 오른쪽 화면: 시점 · 조준하면 자동 스캔 · 공격 버튼: 작살<br>PC: WASD 이동, 마우스 드래그 시점, Shift 부스트, F 작살, Space/C 상승·하강</div>
+  <button class="tb panel" id="bset0" style="pointer-events:auto">설정 · 무기 선택</button>
+  <div class="how">왼쪽 화면: 이동 · 오른쪽 화면: 시점 · 조준하면 자동 스캔 · 공격 버튼: 작살<br>PC: WASD 이동, 마우스 드래그 시점, Shift 부스트, F 공격, 1~5 무기, M 지도, Space/C 상승·하강</div>
   <div id="rot">가로 화면으로 돌리면 더 넓게 볼 수 있어요</div>
 </div>
 <script>/*__JS__*/</script>
