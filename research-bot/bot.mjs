@@ -1,5 +1,4 @@
-// 텔레그램 봇에 메시지가 오면 수익화 리서치를 돌려 결과를 보낸다.
-// GitHub Actions에서 몇 분마다 실행된다. 상태는 Telegram 자체(getUpdates offset)와 seen-urls.txt에 둔다.
+// 수익화 리서치를 1회 실행해 텔레그램으로 보낸다. 실행은 텔레그램 메시지 → worker → GitHub Actions 순서로 시작된다.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 
@@ -93,29 +92,8 @@ function rememberUrls(report) {
   fs.writeFileSync(SEEN_FILE, all.join("\n") + "\n");
 }
 
-const updates = await tg("getUpdates", { timeout: 0, allowed_updates: ["message"] });
-if (!updates.length) {
-  console.log("새 메시지 없음");
-  process.exit(0);
-}
-// 다음 offset으로 한 번 더 호출하면 받은 업데이트가 확인 처리되어 다시 오지 않는다.
-await tg("getUpdates", { offset: updates.at(-1).update_id + 1, timeout: 0 });
-
-const msgs = updates.map((u) => u.message).filter(Boolean);
-
-if (!CHAT_ID) {
-  // 첫 설정용: 채팅방 ID를 알려 주기만 한다.
-  for (const m of msgs) {
-    await send(m.chat.id, `이 채팅방 ID: ${m.chat.id}\nGitHub 저장소 시크릿 TELEGRAM_CHAT_ID에 이 값을 넣으면 조사가 동작합니다.`);
-  }
-  process.exit(0);
-}
-
-const mine = msgs.filter((m) => String(m.chat.id) === CHAT_ID);
-if (!mine.length) {
-  console.log("허용된 채팅방의 메시지 없음");
-  process.exit(0);
-}
+// 중계 함수(worker)가 허용된 채팅방의 메시지일 때만 이 워크플로를 1회 실행한다.
+if (!CHAT_ID) throw new Error("TELEGRAM_CHAT_ID 시크릿이 없습니다.");
 
 await send(CHAT_ID, "조사를 시작합니다. 10~20분쯤 걸립니다.");
 try {
