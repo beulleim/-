@@ -1,0 +1,13 @@
+{
+  "name": "research-bot",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node bot.mjs"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  },
+  "private": true,
+  "type": "module"
+}
