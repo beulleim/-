@@ -56,6 +56,8 @@ export class Sound {
         case 'sting': this.tone(180, 520, 0.5, 'sawtooth', 0.14, 0, 1200); this.noise(0.5, 0.5, 300, 2400); break;
         case 'flash': this.noise(0.6, 1.2, 4000, 300); this.tone(1800, 200, 0.5, 'sine', 0.15); break;
         case 'bubble': for (let i = 0; i < 7; i++) this.tone(300 + Math.random() * 500, 900 + Math.random() * 700, 0.09, 'sine', 0.07, i * 0.07 + Math.random() * 0.04); break;
+        case 'shoot': this.noise(0.18, 1.0, 2500, 400); this.tone(420, 90, 0.16, 'triangle', 0.3); break;
+        case 'stab': this.tone(200, 60, 0.18, 'sine', 0.5); this.noise(0.22, 0.9, 700, 200); break;
         case 'ping': this.tone(1250, 1230, 1.6, 'sine', 0.09); this.tone(1250, 1230, 1.2, 'sine', 0.03, 0.5); break;
         case 'creak': this.tone(90, 60, 0.7, 'sawtooth', 0.2, 0, 400); this.tone(140, 80, 0.4, 'square', 0.08, 0.3, 500); break;
         case 'roar': this.tone(70, 28, 3, 'sawtooth', 0.55 * v, 0, 260); this.tone(105, 38, 2.6, 'sawtooth', 0.35 * v, 0.1, 320); this.tone(46, 30, 3.2, 'sine', 0.6 * v); this.noise(2.4, 0.8 * v, 180, 60); break;

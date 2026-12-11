@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GB, G, M, mat, dirMat, hash2, rng, noise2, fbm, clamp, lerp } from './util.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeTextures } from './gfx.js';
+import { TEX } from './gfx.js';
+export { TEX };
 
 export const CH = 64, SEG = 40;
 const PI = Math.PI, H = PI / 2;
@@ -34,7 +35,6 @@ export function floorY(x, z) {
 }
 
 // ---------- 머티리얼 ----------
-export const TEX = makeTextures();
 export const uTime = { value: 0 };
 const swayPatch = (s) => {
   s.uniforms.uTime = uTime;
@@ -250,7 +250,7 @@ export class World {
       if (zz > 70 && zz < 420) { // 켈프 숲
         for (let i = 0; i < 30; i++) { const [x, y, z] = at(); const d = -y; if (noise2(x / 45, z / 45, 44) > 0.3 && d > 10) for (let q = 0, nq = 1 + Math.floor(r() * 3); q < nq; q++) { const kx = x + (r() - 0.5) * 1.6, kz = z + (r() - 0.5) * 1.6; kelp(gb, cards, r, kx, floorY(kx, kz), kz, Math.min(d - 1.5, 20 + r() * 20)); } }
       }
-      if (r() < 0.75) { const [x, y, z] = at(); garden(formation(gb, r, x, y, z, 6 + r() * 7, rockCol, zz > 70 ? 1.5 : 1)); }
+      for (let q = 0; q < 2; q++) if (r() < (q ? 0.45 : 0.9)) { const [x, y, z] = at(); garden(formation(gb, r, x, y, z, 6 + r() * 8, rockCol, zz > 70 ? 1.9 : 1.1)); }
       if (r() < 0.35) { const [x, y, z] = at(); garden(arch(gb, r, x, y, z, 4 + r() * 3.5, rockCol)); } // 바위 아치
       if (r() < 0.3) { // 대왕조개와 진주
         const [x, y, z] = at();
@@ -259,6 +259,7 @@ export class World {
       }
     }
     for (let i = 0; i < (D < 90 ? 10 : 7); i++) { const [x, y, z] = at(); rock(gb, r, x, y, z, 0.5 + r() * r() * (D < 90 ? 3.5 : 6), rockCol); }
+    for (let i = 0; i < 26; i++) { const [x, y, z] = at(); rock(gb, r, x, y - 0.05, z, 0.08 + r() * 0.22, rockCol); } // 자갈
     if (D >= 85 && r() < 0.5) { const [x, y, z] = at(); formation(gb, r, x, y, z, 7 + r() * 10, rockCol, 1 + r()); }
     if (D >= 80) { // 깊은 바다 장식
       for (let i = 0; i < 9; i++) {

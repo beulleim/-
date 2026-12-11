@@ -117,5 +117,15 @@ export function makeTextures() {
   const [rc, r] = mk(64, 128);
   for (let x = 0; x < 64; x++) { const edge = Math.sin((x / 63) * Math.PI), st = 0.45 + 0.55 * Math.abs(Math.sin(x * 0.9) * Math.sin(x * 0.37 + 1)); const g = r.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, `rgba(255,255,255,${edge * st})`); g.addColorStop(1, 'rgba(255,255,255,0)'); r.fillStyle = g; r.fillRect(x, 0, 1, 128); }
   const ray = canvasTex(rc, false);
-  return { grain, normal, atlas, dot, surf, ray };
+  // 비늘 노멀 맵
+  const SS = 128, [hc, hx] = mk(SS, SS); hx.fillStyle = '#000'; hx.fillRect(0, 0, SS, SS);
+  for (let row = -1; row < 9; row++) for (let k = -1; k < 9; k++) { const cx = k * 16 + (row % 2 ? 8 : 0), cy = row * 16 + 8, g = hx.createRadialGradient(cx, cy - 4, 1, cx, cy, 11); g.addColorStop(0, '#fff'); g.addColorStop(0.8, '#888'); g.addColorStop(1, '#000'); hx.fillStyle = g; hx.beginPath(); hx.arc(cx, cy, 11, 0, 7); hx.fill(); }
+  const hd = hx.getImageData(0, 0, SS, SS), [sc2, sx2] = mk(SS, SS), sd = sx2.createImageData(SS, SS), H2 = (x, y) => hd.data[((((y % SS) + SS) % SS) * SS + (((x % SS) + SS) % SS)) * 4] / 255;
+  for (let y = 0; y < SS; y++) for (let x = 0; x < SS; x++) { const dx = (H2(x + 1, y) - H2(x - 1, y)) * 2.2, dy = (H2(x, y + 1) - H2(x, y - 1)) * 2.2, l = Math.hypot(dx, dy, 1), i = (y * SS + x) * 4; sd.data[i] = (-dx / l * 0.5 + 0.5) * 255; sd.data[i + 1] = (dy / l * 0.5 + 0.5) * 255; sd.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; sd.data[i + 3] = 255; }
+  sx2.putImageData(sd, 0, 0);
+  const scales = canvasTex(sc2, true, false); scales.repeat.set(55, 55);
+  const skinN = canvasTex(nc, true, false); skinN.repeat.set(14, 14);
+  return { grain, normal, atlas, dot, surf, ray, scales, skinN };
 }
+
+export const TEX = makeTextures();
