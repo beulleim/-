@@ -100,7 +100,9 @@ function rockColor(deep, D) {
     return _c1.getHex();
   };
 }
+let COL = null;
 function rock(gb, r, x, y, z, s, colFn, hi = false) {
+  if (COL && s > 1.5) COL.push([x, y + s * 0.15, z, s * 0.8, s * 0.7]);
   gb.add(pick(r, hi ? ROCK_HI : ROCK_LO), mat([x, y + s * 0.15, z], [r() * 6, r() * 6, r() * 6], [s * (0.8 + r() * 0.5), s * (0.6 + r() * 0.6), s * (0.8 + r() * 0.5)]), colFn);
 }
 // 큰 바위 군락. 반환: 꼭대기 좌표들 (산호 배치용)
@@ -109,7 +111,7 @@ function formation(gb, r, x, y, z, S, colFn, tall = 1) {
   for (let i = 0; i < k; i++) {
     const a = r() * 6.3, d = r() * S * 0.7, sx = S * (0.45 + r() * 0.5), sy = sx * (0.7 + r() * 0.9) * tall, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, py = floorY(px, pz) + sy * 0.45;
     gb.add(pick(r, ROCK_HI), mat([px, py, pz], [r() * 0.5, r() * 6, r() * 0.5], [sx, sy, sx * (0.7 + r() * 0.6)]), colFn);
-    tops.push([px, py + sy * 0.8, pz, sx]);
+    tops.push([px, py + sy * 0.8, pz, sx]); if (COL) COL.push([px, py, pz, sx * 0.82, sy * 0.86]);
   }
   return tops;
 }
@@ -117,6 +119,7 @@ function arch(gb, r, x, y, z, S, colFn) {
   const a = r() * PI, dx = Math.cos(a) * S, dz = Math.sin(a) * S;
   for (const s of [1, -1]) gb.add(pick(r, ROCK_HI), mat([x + dx * s, y + S * 0.7, z + dz * s], [0, r() * 6, 0], [S * 0.55, S * 1.3, S * 0.6]), colFn);
   gb.add(pick(r, ROCK_HI), mat([x, y + S * 1.75, z], [0, -a, 0], [S * 1.75, S * 0.5, S * 0.7], 'YXZ'), colFn);
+  if (COL) { for (const s of [1, -1]) COL.push([x + dx * s, y + S * 0.7, z + dz * s, S * 0.48, S * 1.15]); for (const k of [-1.2, -0.6, 0, 0.6, 1.2]) COL.push([x + dx * k, y + S * 1.75, z + dz * k, S * 0.55, S * 0.42]); }
   return [[x, y + S * 2.15, z, S]];
 }
 
@@ -181,7 +184,7 @@ function ruins(gb, gl, r, x, y, z) {
 export class World {
   constructor(scene, save) {
     this.scene = scene; this.save = save; this.chunks = new Map(); this.queue = [];
-    this.treasures = []; this.vents = [];
+    this.treasures = []; this.vents = []; this.colliders = [];
   }
   update(px, pz) {
     const cx = Math.floor(px / CH), cz = Math.floor(pz / CH), R = 2;
@@ -198,7 +201,7 @@ export class World {
     this.scene.remove(c.group);
     c.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     this.treasures = this.treasures.filter((t) => t.chunk !== k);
-    this.vents = this.vents.filter((t) => t.chunk !== k);
+    this.vents = this.vents.filter((t) => t.chunk !== k); this.colliders = this.colliders.filter((t) => t[5] !== k);
     this.chunks.delete(k);
   }
   make(cx, cz, key) {
@@ -228,7 +231,7 @@ export class World {
     group.add(new THREE.Mesh(tg, terrainMat));
 
     // 장식
-    const r = rng(cx * 7919 + cz * 104729 + 13), gb = new GB(), gl = new GB(), cards = new Cards();
+    const r = rng(cx * 7919 + cz * 104729 + 13), gb = new GB(), gl = new GB(), cards = new Cards(); COL = [];
     const at = () => { const x = ox + r() * CH, z = oz + r() * CH; return [x, floorY(x, z), z]; };
     const mid = floorY(ox + CH / 2, oz + CH / 2), D = -mid, zz = warpZ(ox + CH / 2, oz + CH / 2);
     const rockCol = rockColor(0, D);
@@ -287,6 +290,7 @@ export class World {
       const col2 = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 0.5, 16, 8, 1, true), ventMat); col2.position.set(x, y + 8, z); group.add(col2);
       this.vents.push({ chunk: key, pos: new THREE.Vector3(x, y + 2, z) });
     }
+    for (const c of COL) { c.push(key); this.colliders.push(c); } COL = null;
     if (!gb.empty) group.add(new THREE.Mesh(gb.build(true), swayMat));
     if (!cards.empty) group.add(new THREE.Mesh(cards.build(), cardMat));
     if (!gl.empty) group.add(new THREE.Mesh(gl.build(), M.glow));

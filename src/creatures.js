@@ -29,16 +29,21 @@ function skin(c, belly, pat, mott = 0.22) {
     return _a.getHex();
   };
 }
-export function swimMat(vertical, instanced, scaly) {
-  const m = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: scaly ? 90 : 60, specular: scaly ? 0x778890 : 0x445058, side: THREE.DoubleSide, normalMap: scaly ? TEX.scales : TEX.skinN, normalScale: new THREE.Vector2(scaly ? 0.55 : 0.3, scaly ? 0.55 : 0.3) });
-  const u = (m.userData.u = { uPh: { value: 0 }, uAmp: { value: vertical ? 0.03 : 0.045 } });
+const SWM = { swim: {}, swimV: { v: 1 }, swimS: { scaly: 1 }, flap: { mode: 'flap' }, snake: { mode: 'snake', scaly: 1 }, snakeG: { mode: 'snake', basic: 1 } };
+export function swimMat(q = {}) {
+  const m = q.basic ? new THREE.MeshBasicMaterial({ vertexColors: true }) : new THREE.MeshPhongMaterial({ vertexColors: true, shininess: q.scaly ? 90 : 60, specular: q.scaly ? 0x778890 : 0x445058, side: THREE.DoubleSide, normalMap: q.scaly ? TEX.scales : TEX.skinN, normalScale: new THREE.Vector2(q.scaly ? 0.55 : 0.3, q.scaly ? 0.55 : 0.3) });
+  if (q.basic) m.defines = { NO_CAUSTIC: 1 };
+  const u = (m.userData.u = { uPh: { value: 0 }, uAmp: { value: q.amp ?? (q.v ? 0.03 : 0.045) } });
+  const body = q.mode === 'flap' ? 'transformed.y += sin(ph_ - abs(position.x) * 5.0) * uAmp * abs(position.x) * 5.0;'
+    : q.mode === 'snake' ? 'transformed.x += sin(ph_ + position.z * 11.0) * uAmp * clamp((0.5 - position.z) * 3.0, 0.0, 1.0);'
+    : `float wg_ = smoothstep(0.35, -0.5, position.z); transformed.${q.v ? 'y' : 'x'} += sin(ph_ + position.z * 5.0) * uAmp * (0.12 + wg_ * 1.2);`;
   m.onBeforeCompile = (s) => {
     s.uniforms.uPh = u.uPh; s.uniforms.uAmp = u.uAmp;
     s.vertexShader = 'uniform float uPh;uniform float uAmp;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
- float wg_ = smoothstep(0.35, -0.5, position.z); float ph_ = uPh${instanced ? ' + instanceMatrix[3].x*2.3 + instanceMatrix[3].z*3.1 + instanceMatrix[3].y*1.7' : ''};
- transformed.${vertical ? 'y' : 'x'} += sin(ph_ + position.z * 5.0) * uAmp * (0.12 + wg_ * 1.2);`);
+ float ph_ = uPh${q.inst ? ' + instanceMatrix[3].x*2.3 + instanceMatrix[3].z*3.1 + instanceMatrix[3].y*1.7' : ''};
+ ${body}`);
   };
-  m.customProgramCacheKey = () => 'swim' + vertical + instanced + scaly;
+  m.customProgramCacheKey = () => 'sw' + (q.mode || '') + (q.v || 0) + (q.inst || 0) + (q.scaly || 0) + (q.basic || 0);
   return m;
 }
 const eye = (g, x, y, z, r, col = 0x101010) => { for (const s of [1, -1]) { g.add(G.sph, mat([s * x, y, z], 0, r), 0xe8ead8); g.add(G.sph, mat([s * (x + r * 0.45), y, z + r * 0.25], 0, r * 0.68), col); } };
@@ -101,7 +106,7 @@ function shark(o) {
 
 function whale(o) {
   const c = o.c, fat = o.fat || 1, belly = o.belly, fc = o.pecC ?? shade(c, 0.9);
-  const pat = o.patch ? (v, n) => ((Math.abs(v.x) > 0.06 && v.y > 0.02 && v.y < 0.07 && v.z > 0.27 && v.z < 0.37) || (v.y > 0.06 && v.z < -0.02 && v.z > -0.14 && Math.abs(v.x) > 0.03) ? 0xf4f4f4 : c) : o.throat ? (v, n) => (n.y < -0.3 && v.z > 0.05 && Math.sin(v.x * 260) > 0.3 ? shade(belly, 0.7) : c) : null;
+  const pat = o.patch ? (v, n) => ((Math.abs(v.x) > 0.06 && v.y > 0.02 && v.y < 0.07 && v.z > 0.27 && v.z < 0.37) || (v.y > 0.06 && v.z < -0.02 && v.z > -0.14 && Math.abs(v.x) > 0.03) ? 0xf4f4f4 : c) : o.spots !== undefined ? (v, n) => (n.y > -0.2 && hash2(Math.floor(v.x * 44), Math.floor(v.z * 30 + v.y * 20)) > 0.72 ? o.spots : c) : o.throat ? (v, n) => (n.y < -0.3 && v.z > 0.05 && Math.sin(v.x * 260) > 0.3 ? shade(belly, 0.7) : c) : null;
   const g = new GB();
   g.add(tube((t) => { const s = o.boxHead ? (t < 0.04 ? Math.pow(t / 0.04, 0.3) * 0.9 : t < 0.42 ? 0.9 + (t - 0.04) * 0.26 : 1 - Math.pow((t - 0.42) / 0.58, 1.25) * 0.9) : (t < 0.2 ? Math.pow(t / 0.2, 0.5) : t < 0.42 ? 1 : 1 - Math.pow((t - 0.42) / 0.58, 1.3) * 0.9); return [0.118 * fat * s, 0.115 * fat * s, 0.125 * fat * s, 0]; }, 30, 18), mat([0, 0, 0.03], 0, [1, 1, 0.92]), skin(c, belly, pat, 0.1));
   if (o.beak) g.add(G.cone, mat([0, -0.015, 0.5], [H, 0, 0], [0.032, 0.14, 0.026]), skin(c, belly, null, 0.05));
@@ -117,115 +122,117 @@ function whale(o) {
 }
 
 function ray(o) {
-  const c = o.c, g = new GB();
-  const col = o.spots !== undefined ? (v) => (hash2(Math.floor(v.x * 20), Math.floor(v.z * 20)) > 0.75 ? o.spots : c) : c;
-  g.add(G.sph, mat([0, 0, 0], 0, [0.2, 0.05, 0.3]), col, { belly: o.belly ?? 0xf0f0f0 });
-  g.add(G.cone, mat([0, 0, -0.5], [-H, 0, 0], [0.012, 0.6, 0.012]), c);
-  for (const s of [1, -1]) {
-    if (o.manta) g.add(G.cone, mat([s * 0.09, 0, 0.32], [H, 0, 0], [0.025, 0.14, 0.03]), c);
-    g.add(G.sph, mat([s * 0.1, 0.04, 0.2], 0, 0.014), 0x050505);
-  }
-  const wing = (s) => { const w = new GB(); w.add(G.fin, mat([0, 0, 0.05], [0, 0, -s * H], [1, o.span ?? 0.5, 0.55]), col); return w; };
-  return { anim: 'ray', parts: [part(g, 'body'), part(wing(1), 'wingR', [0.14, 0, 0]), part(wing(-1), 'wingL', [-0.14, 0, 0])] };
+  const c = o.c, span = o.span ?? 0.5, g = new GB();
+  const pat = o.spots !== undefined ? (v, n) => (n.y > 0 && hash2(Math.floor(v.x * 22), Math.floor(v.z * 22)) > 0.76 ? o.spots : c) : null;
+  g.add(tube((t) => { const b = Math.pow(Math.sin(PI * Math.pow(t, 0.8)), 0.7), wing = t < 0.42 ? Math.pow(t / 0.42, 1.25) : Math.pow(1 - (t - 0.42) / 0.58, 1.7); return [0.06 * b + span * wing, 0.055 * b, 0.035 * b, 0]; }, 30, 24), mat([0, 0, 0.06], 0, [1, 1, 0.72]), skin(c, o.belly ?? 0xf0f0f0, pat, 0.12));
+  g.add(G.cone, mat([0, 0, -0.6], [-H, 0, 0], [0.012, 0.65, 0.012]), shade(c, 0.8));
+  for (const s of [1, -1]) if (o.manta) g.add(G.sph, mat([s * 0.075, -0.01, 0.43], [0, s * 0.3, 0], [0.018, 0.035, 0.08]), c);
+  eye(g, o.manta ? 0.1 : 0.05, 0.04, 0.3, 0.014);
+  return { anim: 'swim', amp: 0.05, parts: [part(g, 'body', [0, 0, 0], 'flap')] };
 }
 
 function turtle(o) {
   const g = new GB();
-  g.add(G.dome, mat([0, 0, 0], 0, [0.3, 0.17, 0.38]), (v) => (hash2(Math.floor(v.x * 9), Math.floor(v.z * 9)) > 0.5 ? o.c : o.c2));
-  g.add(G.disc, mat([0, 0, 0], 0, [0.29, 1, 0.37]), 0xd8d2a0);
-  g.add(G.sph, mat([0, 0.02, 0.45], 0, [0.07, 0.06, 0.1]), o.skin);
-  for (const s of [1, -1]) {
-    g.add(G.sph, mat([s * 0.055, 0.04, 0.5], 0, 0.014), 0x050505);
-    g.add(G.fin, mat([s * 0.2, 0, -0.3], [0, 0, -s * (H + 0.2)], [1, 0.16, 0.12]), o.skin);
-  }
-  const wing = (s) => { const w = new GB(); w.add(G.fin, mat([0, 0, 0], [0, 0, -s * H], [1, 0.42, 0.16]), o.skin); return w; };
-  return { anim: 'ray', parts: [part(g, 'body'), part(wing(1), 'wingR', [0.24, 0, 0.2]), part(wing(-1), 'wingL', [-0.24, 0, 0.2])] };
+  g.add(tube((t) => { const s = Math.pow(Math.sin(PI * t), 0.55); return [0.29 * s, 0.17 * s, 0.045 * s, 0]; }, 22, 20), mat([0, 0, 0], 0, [1, 1, 0.8]), (v, n) => { if (n.y < -0.2) return 0xd8d2a0; const k = hash2(Math.floor(v.x * 9 + 20), Math.floor(v.z * 9 + 20)), e = Math.abs(((v.x * 9) % 1 + 1) % 1 - 0.5) > 0.42 || Math.abs(((v.z * 9) % 1 + 1) % 1 - 0.5) > 0.42; return e ? shade(o.c2, 0.5) : k > 0.5 ? o.c : o.c2; });
+  g.add(tube((t) => { const s = Math.pow(Math.sin(PI * Math.pow(t, 0.6)), 0.7); return [0.06 * s, 0.055 * s, 0.05 * s, 0]; }, 12, 12), mat([0, 0.02, 0.47], 0, [1, 1, 0.26]), skin(o.skin, 0xd8d2a0, (v) => (hash2(Math.floor(v.x * 60), Math.floor(v.z * 60)) > 0.5 ? o.skin : shade(o.skin, 0.6)), 0.1));
+  eye(g, 0.045, 0.04, 0.52, 0.013);
+  for (const s of [1, -1]) g.add(G.fin, mat([s * 0.2, -0.01, -0.3], [0, 0, -s * (H + 0.2)], [0.4, 0.16, 0.12]), o.skin);
+  const wing = (s) => { const w = new GB(); w.add(G.fin, mat([0, 0, 0], [0, 0, -s * H], [0.4, 0.44, 0.17]), skin(o.skin, undefined, (v) => (hash2(Math.floor(v.x * 40), Math.floor(v.z * 40)) > 0.5 ? o.skin : shade(o.skin, 0.6)), 0.1)); return w; };
+  return { anim: 'swim', parts: [part(g, 'body'), part(wing(1), 'wingR', [0.22, 0, 0.2]), part(wing(-1), 'wingL', [-0.22, 0, 0.2])] };
 }
 
 function reptile(o) {
-  const c = o.c, nl = o.neck ?? 0.35, g = new GB(), belly = o.belly ?? 0xd9d4b8;
-  g.add(G.sphHi, mat([0, 0, 0], 0, [0.13, 0.11, 0.26]), c, { belly });
-  g.add(G.cone, mat([0, 0.01, 0.12 + nl / 2], [H, 0, 0], [0.07, nl + 0.2, 0.065]), c, { belly });
-  const hz = 0.2 + nl, hs = o.head ?? 1;
-  g.add(G.sph, mat([0, 0.01, hz], 0, [0.045 * hs, 0.04 * hs, 0.09 * hs]), c, { belly });
-  g.add(G.cone, mat([0, 0, hz + 0.1 * hs], [H, 0, 0], [0.035 * hs, 0.16 * hs, 0.028 * hs]), c);
-  for (const s of [1, -1]) {
-    g.add(G.sph, mat([s * 0.035 * hs, 0.03 * hs, hz + 0.03], 0, 0.012 * hs), o.eyeC ?? 0xffe04a);
-    g.add(G.fin, mat([s * 0.1, -0.05, -0.15], [0, 0, -s * (H + 0.5)], [1, 0.22, 0.1]), c);
-    if (o.teeth) for (let i = 0; i < 4; i++) g.add(G.cone, mat([s * 0.02 * hs, -0.02 * hs, hz + 0.05 * hs + i * 0.03 * hs], [PI, 0, 0], [0.006 * hs, 0.035 * hs, 0.006 * hs]), 0xffffff);
-  }
-  const t = new GB();
-  t.add(G.cone, mat([0, 0, -0.2], [-H, 0, 0], [0.08, 0.45, 0.07]), c, { belly });
-  if (o.tailFin) t.add(G.cone4, mat([0, 0, -0.36], [H, 0, 0], [0.015, 0.2, 0.1]), c);
-  const wing = (s) => { const w = new GB(); w.add(G.fin, mat([0, 0, 0], [0, 0, -s * (H + 0.3)], [1, 0.3, 0.12]), c); return w; };
-  return { anim: 'reptile', parts: [part(g, 'body'), part(t, 'tail', [0, 0, -0.18]), part(wing(1), 'wingR', [0.1, -0.04, 0.12]), part(wing(-1), 'wingL', [-0.1, -0.04, 0.12])] };
+  const c = o.c, nl = o.neck ?? 0.35, g = new GB(), belly = o.belly ?? 0xd9d4b8, hs = o.head ?? 1, sk = skin(c, belly, (v, n) => (n.y > 0.2 && noise2(v.x * 30, v.z * 30, 7) > 0.62 ? shade(c, 0.6) : c), 0.14);
+  // 몸통+꼬리
+  g.add(tube((t) => { const s = t < 0.3 ? Math.pow(Math.sin(H * t / 0.3), 0.8) : 1 - Math.pow((t - 0.3) / 0.7, 1.1) * 0.93; return [0.12 * s, 0.1 * s, 0.11 * s, 0]; }, 26, 16), mat([0, 0, -0.14], 0, [1, 1, 0.78]), sk);
+  // 목
+  g.add(tube((t) => { const s = 1 - t * 0.45; return [0.06 * s * (1 + hs * 0.15), 0.055 * s * (1 + hs * 0.15), 0.055 * s, 0]; }, 10, 12), mat([0, 0.005, 0.15 + nl / 2], [0, PI, 0], [1, 1, nl + 0.14]), sk);
+  // 머리와 턱
+  const hz = 0.2 + nl, hl = 0.22 * hs;
+  g.add(tube((t) => { const s = Math.pow(Math.sin(PI * Math.pow(1 - t, 0.5) * 0.9 + 0.1), 0.7); return [0.045 * hs * s, 0.03 * hs * s, 0.012 * hs * s, 0]; }, 12, 12), mat([0, 0.012 * hs, hz + hl * 0.35], 0, [1, 1, hl]), sk);
+  g.add(tube((t) => { const s = Math.pow(Math.sin(PI * Math.pow(1 - t, 0.5) * 0.9 + 0.1), 0.7); return [0.04 * hs * s, 0.008 * hs * s, 0.022 * hs * s, 0]; }, 12, 12), mat([0, -0.012 * hs, hz + hl * 0.32], [0.16, 0, 0], [1, 1, hl * 0.95]), skin(belly, undefined, null, 0.1));
+  eye(g, 0.034 * hs, 0.028 * hs, hz + hl * 0.05, 0.011 * hs, o.eyeC ?? 0xffe04a);
+  if (o.teeth) for (let i = 0; i < 7; i++) for (const s of [1, -1]) { const z = hz + hl * (0.2 + i * 0.09), x = s * 0.03 * hs * (1 - i * 0.1); g.add(G.cone, mat([x, -0.002 * hs, z], [PI, 0, 0], [0.005 * hs, 0.03 * hs, 0.005 * hs]), 0xffffff); g.add(G.cone, mat([x * 0.9, -0.022 * hs - i * 0.004 * hs, z], 0, [0.004 * hs, 0.025 * hs, 0.004 * hs]), 0xffffff); }
+  for (const s of [1, -1]) g.add(G.fin, mat([s * 0.09, -0.05, -0.2], [0, 0, -s * (H + 0.5)], [0.4, 0.22, 0.1]), shade(c, 0.85));
+  if (o.tailFin) { g.add(G.fin, mat([0, 0, -0.5], 0, [0.4, 0.13, 0.16]), shade(c, 0.85)); g.add(G.fin, mat([0, 0, -0.5], [0, 0, PI], [0.4, 0.08, 0.13]), shade(c, 0.85)); }
+  if (o.ridge) for (let i = 0; i < 12; i++) g.add(G.cone4, mat([0, 0.09 - i * 0.005, 0.05 - i * 0.045], 0, [0.012, 0.035, 0.02]), shade(c, 0.6));
+  const wing = (s) => { const w = new GB(); w.add(G.fin, mat([0, 0, 0], [0, 0, -s * (H + 0.3)], [0.4, 0.3, 0.12]), shade(c, 0.85)); return w; };
+  return { anim: 'swim', parts: [part(g, 'body', [0, 0, 0], 'swim'), part(wing(1), 'wingR', [0.1, -0.04, 0.02]), part(wing(-1), 'wingL', [-0.1, -0.04, 0.02])] };
 }
 
 function jelly(o) {
-  const g = new GB(), t = new GB(), m = o.glow ? M.glow : M.ghost;
-  g.add(G.dome, mat([0, 0, 0], 0, [0.5, 0.4, 0.5]), o.c);
-  g.add(G.dome, mat([0, -0.02, 0], 0, [0.3, 0.2, 0.3]), o.c2 ?? o.c);
-  const n = o.n ?? 8, L = o.len ?? 1.2;
+  const g = new GB(), t = new GB(), m = o.glow ? M.glow : M.ghost, c2 = o.c2 ?? o.c;
+  g.add(G.dome, mat([0, 0, 0], 0, [0.5, 0.38, 0.5]), (v) => (v.y > 0.25 ? shade(o.c, 1.1) : o.c));
+  g.add(G.dome, mat([0, -0.03, 0], 0, [0.34, 0.2, 0.34]), c2);
+  for (let i = 0; i < 20; i++) { const a = i / 20 * PI * 2; g.add(G.sph, mat([Math.cos(a) * 0.49, 0.01, Math.sin(a) * 0.49], 0, [0.07, 0.035, 0.07]), o.c); }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2 + 0.4; g.add(G.tor, mat([Math.cos(a) * 0.15, 0.12, Math.sin(a) * 0.15], [H, 0, a], [0.09, 0.09, 0.3]), c2); }
+  const n = (o.n ?? 8) * 2, L = o.len ?? 1.2;
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * PI * 2, r = i % 2 ? 0.4 : 0.2, l = L * (0.6 + hash2(i, 7) * 0.4);
-    t.add(G.cone, mat([Math.cos(a) * r, -l / 2, Math.sin(a) * r], [PI, 0, 0], [0.025, l, 0.025]), o.c2 ?? o.c);
+    const a = (i / n) * PI * 2, l = L * (0.5 + hash2(i, 7) * 0.5);
+    t.add(G.cone, mat([Math.cos(a) * 0.46, -l / 2, Math.sin(a) * 0.46], [PI, 0, 0], [0.012, l, 0.012]), c2);
   }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * PI * 2, l = L * 0.55; let p = [Math.cos(a) * 0.08, -0.02, Math.sin(a) * 0.08]; for (let k = 0; k < 3; k++) { const d = [Math.cos(a + k) * 0.25, -1, Math.sin(a + k) * 0.25], dl = Math.hypot(...d); t.add(k < 2 ? G.cyl : G.cone, dirMat(p, d, l / 3, 0.05 - k * 0.014), shade(c2, 1.1)); p = [p[0] + d[0] / dl * l / 3, p[1] + d[1] / dl * l / 3, p[2] + d[2] / dl * l / 3]; } }
   return { anim: 'jelly', parts: [part(g, 'body', [0, 0, 0], m), part(t, 'tail', [0, 0, 0], m)] };
 }
 
 function squid(o) {
-  const c = o.c, g = new GB(), t = new GB(), L = o.arm ?? 0.5, sp = o.spread ?? 0.12;
+  const c = o.c, g = new GB(), t = new GB(), L = o.arm ?? 0.5, sp = o.spread ?? 0.12, c2 = o.c2 ?? shade(c, 1.1);
+  const sk = skin(c, o.belly, (v) => (noise2(v.x * 60, v.z * 60 + v.y * 40, 4) > 0.66 ? shade(c, 0.6) : c), 0.18);
   if (o.shell) {
-    g.add(G.sphHi, mat([0, 0.05, 0.1], 0, [0.16, 0.4, 0.4]), (v) => (Math.floor((Math.atan2(v.y - 0.05, v.z - 0.1) + PI) * 3) % 2 ? o.shell : 0xf5efe0));
+    g.add(G.sphHi, mat([0, 0.05, 0.1], 0, [0.16, 0.4, 0.4]), (v) => (Math.floor((Math.atan2(v.y - 0.05, v.z - 0.1) + PI) * 3.2) % 2 ? o.shell : 0xf5efe0));
     g.add(G.sph, mat([0, -0.12, -0.25], 0, [0.12, 0.14, 0.16]), c);
+  } else if (o.cone) {
+    g.add(G.cone, mat([0, 0, 0.12], [H, 0, 0], [0.085, 0.76, 0.085]), (v) => (Math.floor((v.z + 0.5) * 14) % 2 ? o.cone : 0xe8dcc0));
+    g.add(G.sph, mat([0, 0, -0.27], 0, [0.075, 0.07, 0.08]), c);
   } else if (o.octo) {
-    g.add(G.sphHi, mat([0, 0.03, 0.12], 0, [0.2, 0.2, 0.28]), c);
-    g.add(G.sph, mat([0, 0, -0.15], 0, [0.14, 0.12, 0.14]), c);
+    g.add(tube((q) => { const s = Math.pow(Math.sin(PI * Math.pow(q, 0.7)), 0.6); return [0.19 * s, 0.2 * s, 0.17 * s, 0]; }, 16, 16), mat([0, 0.04, 0.13], 0, [1, 1, 0.5]), sk);
+    g.add(G.sphHi, mat([0, 0, -0.14], 0, [0.13, 0.11, 0.13]), sk);
   } else {
-    g.add(G.cone, mat([0, 0, 0.15], [H, 0, 0], [0.11, 0.7, 0.11]), c, { belly: o.belly });
-    g.add(G.sph, mat([0, 0, -0.24], 0, [0.09, 0.085, 0.1]), c);
-    for (const s of [1, -1]) g.add(G.fin, mat([s * 0.03, 0, 0.36], [0, 0, -s * H], [1, 0.16, 0.22]), c);
+    g.add(tube((q) => { const s = Math.pow(Math.sin(PI * Math.pow(q, 0.5) * 0.9), 0.85); return [0.1 * s, 0.1 * s, 0.1 * s, 0]; }, 20, 16), mat([0, 0, 0.16], 0, [1, 1, 0.68]), sk);
+    g.add(G.sphHi, mat([0, 0, -0.23], 0, [0.085, 0.08, 0.1]), sk);
+    for (const s of [1, -1]) g.add(G.fin, mat([s * 0.03, 0, 0.36], [0, 0, -s * H], [0.4, 0.16, 0.22]), c2);
   }
-  for (const s of [1, -1]) {
-    g.add(G.sph, mat([s * (o.octo ? 0.12 : 0.085), 0.03, -0.2], 0, o.eye ?? 0.035), o.eyeC ?? 0x111111);
-    if (o.ears) g.add(G.disc, mat([s * 0.2, 0.2, 0.15], [0, 0, s * 0.6], [0.12, 1, 0.09]), c);
-  }
-  const n = 8;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * PI * 2 + 0.2;
-    t.add(G.cone, dirMat([Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0], [Math.cos(a) * sp, Math.sin(a) * sp, -1], L * (i % 4 === 0 && !o.octo ? 1.5 : 1), 0.025), o.c2 ?? c);
+  eye(g, o.octo ? 0.105 : 0.07, 0.03, o.octo ? -0.16 : -0.22, o.eye ?? 0.035, o.eyeC ?? 0x111111);
+  for (const s of [1, -1]) if (o.ears) g.add(G.sph, mat([s * 0.2, 0.2, 0.15], [0, 0, s * 0.6], [0.12, 0.02, 0.09]), c);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2 + 0.2, ca = Math.cos(a), sa = Math.sin(a), long = i % 4 === 0 && !o.octo && !o.shell, len = L * (long ? 1.6 : 1);
+    let p = [ca * 0.05, sa * 0.05, 0];
+    for (let k = 0; k < 3; k++) {
+      const b = o.octo ? k * 0.9 : k * 0.15, d = [ca * sp * (1 + b * 1.6), sa * sp * (1 + b * 1.6), -1 + b * 0.55], dl = Math.hypot(...d), r = 0.028 * (1 - k * 0.3) * (o.octo ? 1.3 : 1);
+      t.add(k < 2 ? G.cyl : G.cone, dirMat(p, d, len / 3 * 1.04, r), c2);
+      p = [p[0] + d[0] / dl * len / 3, p[1] + d[1] / dl * len / 3, p[2] + d[2] / dl * len / 3];
+    }
+    if (long) t.add(G.sph, mat(p, 0, [0.03, 0.03, 0.07]), c2);
   }
   const parts = [part(g, 'body'), part(t, 'tail', [0, 0, -0.3])];
-  if (o.glow) { const gl = new GB(); for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; gl.add(G.sph, mat([Math.cos(a) * sp * L, Math.sin(a) * sp * L, -0.3 - L * 0.95], 0, 0.02), o.glow); } parts.push(part(gl, 'glow', [0, 0, 0], M.glow)); }
+  if (o.glow) { const gl = new GB(); for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; gl.add(G.sph, mat([Math.cos(a) * sp * L, Math.sin(a) * sp * L, -0.3 - L * 0.95], 0, 0.02), o.glow); gl.add(G.sph, mat([Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0.1], 0, 0.012), o.glow); } parts.push(part(gl, 'glow', [0, 0, 0], M.glow)); }
   return { anim: 'squid', parts };
 }
 
 function serpent(o) {
-  const n = o.n ?? 10, parts = [], r0 = o.r ?? 0.035, tall = o.tall ?? 1, seg = 1 / n;
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), r = r0 * (i === 0 ? (o.headS ?? 1.25) : 1 - 0.8 * t * t), g = new GB();
-    const col = o.stripes !== undefined && i % 2 ? o.stripes : o.c;
-    g.add(G.sph, mat([0, 0, 0], 0, [r, r * tall, seg * 0.78]), col, { belly: o.belly });
-    if (o.crest && i > 0) g.add(G.fin, mat([0, r * tall * 0.8, 0], 0, [1, r * 1.6 * (o.crestH ?? 1), seg * 1.1]), o.crest);
-    if (o.plates && i > 0) g.add(G.cone4, mat([0, r * tall, 0], 0, [r * 0.3, r * 1.4, seg * 0.5]), o.plates);
-    if (i === 0) {
-      const js = o.jaw ?? 1;
-      g.add(G.cone, mat([0, r * 0.15, seg * 0.9], [H, 0, 0], [r * 0.85 * js, seg * 1.3, r * 0.6]), o.c);
-      g.add(G.cone, mat([0, -r * 0.45 * js, seg * 0.75], [H + (o.gape ?? 0.25), 0, 0], [r * 0.75 * js, seg * 1.1, r * 0.3]), o.belly ?? o.c);
-      for (const s of [1, -1]) {
-        g.add(G.sph, mat([s * r * 0.7, r * 0.45, seg * 0.45], 0, r * 0.16), 0x050505);
-        if (o.horns) { g.add(G.cone, dirMat([s * r * 0.5, r * 0.6, 0], [s * 0.5, 1, -1.2], r * 2.6, r * 0.2), o.horns); g.add(G.cone, dirMat([s * r * 0.8, 0, 0], [s * 1, 0.2, -1], r * 1.6, r * 0.14), o.horns); }
-        if (o.teeth) for (let k = 0; k < 4; k++) g.add(G.cone, mat([s * r * 0.45, -r * 0.1, seg * (0.6 + k * 0.22)], [PI, 0, 0], [r * 0.06, r * 0.4, r * 0.06]), 0xffffff);
-      }
-    }
-    parts.push({ geo: g.build(), m: M.litDS, p: [0, 0, 0.5 - t], role: 'seg' });
-    if (o.glow && (i % 2 === 0 || i === 0)) {
-      const gl = new GB();
-      for (const s of [1, -1]) gl.add(G.sph, i === 0 ? mat([s * r * 0.7, r * 0.45, seg * 0.5], 0, r * 0.2) : mat([s * r * 0.95, 0, 0], 0, [r * 0.1, r * 0.22, seg * 0.3]), i === 0 ? (o.eyeGlow ?? o.glow) : o.glow);
-      parts.push({ geo: gl.build(), m: M.glow, p: [0, 0, 0], role: 'child' });
-    }
+  const n = o.n ?? 10, r0 = o.r ?? 0.035, tall = o.tall ?? 1, hs = o.headS ?? 1.25, js = o.jaw ?? 1, g = new GB();
+  const pat = o.stripes !== undefined ? (v) => (Math.floor((v.z + 0.5) * n * 1.3) % 2 ? o.stripes : o.c) : null, sk = skin(o.c, o.belly, pat, 0.16);
+  const rad = (t) => (t < 0.03 ? Math.pow(t / 0.03, 0.5) * 0.8 * hs : t < 0.1 ? hs * (0.8 + 0.2 * Math.sin((t - 0.03) / 0.07 * PI)) : Math.max(0.03, 1 - 0.9 * Math.pow((t - 0.1) / 0.9, 1.7)));
+  g.add(tube((t) => { const s = rad(t), hd = t < 0.1; return [r0 * s, r0 * s * (hd ? 0.75 : tall), r0 * s * (hd ? 0.35 : tall), 0]; }, 56, 12), mat(), sk);
+  const r = r0 * hs, hl = 0.09;
+  g.add(tube((t) => { const s = Math.pow(Math.sin(PI * Math.pow(t, 0.45) * 0.92), 0.7); return [r * 0.85 * js * s, r * 0.12 * s, r * 0.4 * js * s, 0]; }, 10, 10), mat([0, -r * 0.4 * js, 0.5 - hl * 0.5], [o.gape ?? 0.25, 0, 0], [1, 1, hl * 1.05]), skin(o.belly ?? shade(o.c, 1.2), undefined, null, 0.1));
+  eye(g, r * 0.62, r * 0.4, 0.5 - hl * 0.45, r * 0.17, o.eyeGlow ? 0x200000 : 0xd9c83a);
+  for (const s of [1, -1]) {
+    if (o.horns) { g.add(G.cone, dirMat([s * r * 0.5, r * 0.5, 0.5 - hl], [s * 0.5, 1, -1.2], r * 3, r * 0.22), o.horns); g.add(G.cone, dirMat([s * r * 0.8, 0, 0.5 - hl], [s * 1, 0.2, -1], r * 1.9, r * 0.15), o.horns); g.add(G.cone, dirMat([s * r * 0.3, -r * 0.5, 0.5 - hl * 0.3], [s * 0.3, -1, 0.3], r * 1.2, r * 0.06), o.horns); }
+    if (o.teeth) for (let k = 0; k < 6; k++) { const z = 0.5 - hl * (0.12 + k * 0.13), x = s * r * (0.25 + k * 0.08); g.add(G.cone, mat([x, -r * 0.2, z], [PI, 0, 0], [r * 0.05, r * 0.42, r * 0.05]), 0xffffff); g.add(G.cone, mat([x * 0.9, -r * (0.5 + k * 0.05) * js, z], 0, [r * 0.045, r * 0.36, r * 0.045]), 0xffffff); }
   }
-  return { anim: 'serpent', parts, amp: o.amp ?? 0.06, n };
+  for (let i = 1; i < n * 2; i++) {
+    const t = 0.1 + (i / (n * 2)) * 0.88, rr = r0 * rad(t) * tall, z = 0.5 - t;
+    if (o.crest) g.add(G.fin, mat([0, rr * 0.85, z], 0, [0.35, r0 * 1.8 * (o.crestH ?? 1) * (1 - t * 0.4), 0.5 / n * 1.25]), o.crest);
+    if (o.plates && i % 2) g.add(G.cone4, mat([0, rr, z], 0, [r0 * 0.3, r0 * 1.6 * (1 - t * 0.5), 0.3 / n]), o.plates);
+  }
+  const parts = [part(g, 'body', [0, 0, 0], 'snake')];
+  if (o.glow) {
+    const gl = new GB();
+    for (const s of [1, -1]) { gl.add(G.sph, mat([s * r * 0.68, r * 0.4, 0.5 - hl * 0.42], 0, r * 0.14), o.eyeGlow ?? o.glow); for (let i = 1; i < n; i++) { const t = 0.1 + (i / n) * 0.85; gl.add(G.sph, mat([s * r0 * rad(t) * 0.97, 0, 0.5 - t], 0, [r0 * 0.08, r0 * 0.2, 0.012]), o.glow); } }
+    parts.push(part(gl, 'glow', [0, 0, 0], 'snakeG'));
+  }
+  return { anim: 'swim', parts, amp: o.amp ?? 0.06 };
 }
 
 function crab(o) {
@@ -383,12 +390,35 @@ const S = [
   ['helico', '헬리코프리온', 'shark', { c: 0x5a4a52, spiral: 1, teeth: 1, fat: 1.1 }, 7, 280, 680, 'hunter', 5, '회전 톱날 같은 나선형 이빨을 가진 고대 상어.', { dmg: 30, legend: 1 }],
   ['frilled', '주름상어', 'serpent', { c: 0x5a4636, belly: 0x8a7256, r: 0.04, n: 12, teeth: 1, crest: 0x4a3626, jaw: 1.2, gape: 0.5 }, 3, 300, 720, 'hunter', 4, '300개의 이빨을 가진 뱀 같은 원시 상어.', { dmg: 16 }],
   ['watcher', '심연의 감시자', 'fish', { c: 0x14100e, h: 0.4, w: 0.34, teeth: 1, lure: 0xff4a3a, eye: 0.9, eyeC: 0xff2a1a, tailH: 0.6, dorsal: 0.3 }, 13, 520, 860, 'ambush', 5, '붉은 등불로 어둠을 지키는 집채만 한 아귀. 불빛에 다가가면 늦는다.', { dmg: 42, legend: 1 }],
+  // 포식자 추가
+  ['whitetip', '장완흉상어', 'shark', { c: 0x8a7a5a, teeth: 1, spots: 0xf0f0f0 }, 3.5, 0, 180, 'hunter', 3, '난파선 생존자를 노리는 것으로 악명 높은 대양의 상어.', { open: 1, dmg: 20 }],
+  ['silky', '미흑점상어', 'shark', { c: 0x6a6258, teeth: 1, fat: 0.9 }, 3, 10, 250, 'hunter', 3, '비단결 피부의 날쌘 대양 상어. 떼로 몰려든다.', { open: 1, dmg: 14, n: 3, pack: 1, fast: 1 }],
+  ['salmonshark', '악상어', 'shark', { c: 0x3a4250, teeth: 1, fat: 1.3, spots: 0x1a1e26 }, 3, 20, 300, 'hunter', 3, '차가운 바다의 근육질 사냥꾼.', { open: 1, dmg: 20, fast: 1 }],
+  ['sevengill', '칠성상어', 'shark', { c: 0x6a6a5a, spots: 0x2a2a22, teeth: 1 }, 3, 20, 200, 'hunter', 3, '아가미가 일곱 쌍인 원시 상어. 켈프 숲을 배회한다.', { dmg: 18, shallow: 1, zr: [60, 460] }],
+  ['wobbegong', '수염상어', 'shark', { c: 0xa08a5a, spots: 0x5a4226, fat: 1.5, teeth: 1 }, 2.4, 5, 80, 'ambush', 3, '바닥에 카펫처럼 엎드려 있다가 덥석 문다.', { near: 1, dmg: 16, slow: 1 }],
+  ['sawfish', '톱가오리', 'shark', { c: 0x9a9272, saw: 1, fat: 1.25 }, 5, 3, 90, 'hunter', 4, '얕은 바다 바닥을 훑는 거대한 톱날.', { near: 1, dmg: 24, shallow: 1 }],
+  ['sailfish', '돛새치', 'fish', { c: 0x1a3a7a, belly: 0xd9e0e6, bill: 0.4, h: 0.15, w: 0.09, dorsal: 3.2, fin: 0x243a9a }, 3.2, 0, 150, 'hunter', 3, '시속 110km. 바다에서 가장 빠른 창잡이.', { open: 1, dmg: 16, fast: 1 }],
+  ['trevally', '자이언트 트레발리', 'fish', { c: 0x8a949a, belly: 0xe6eaee, h: 0.3, w: 0.13, teeth: 1 }, 1.7, 3, 90, 'hunter', 3, '암초의 깡패. 새까지 낚아채는 은빛 포식자.', { dmg: 10, shallow: 1, n: 2, pack: 1 }],
+  ['giantmoray', '대왕곰치', 'serpent', { c: 0x5a4a2a, stripes: 0x3a2e16, belly: 0xa08a4a, r: 0.055, tall: 1.5, crest: 0x4a3a1a, n: 9, teeth: 1, jaw: 1.2, gape: 0.5 }, 4, 5, 80, 'ambush', 3, '바위틈에서 튀어나오는 3m의 이빨.', { near: 1, dmg: 18, slow: 1 }],
+  ['wolfeel', '늑대장어', 'serpent', { c: 0x6a6e72, stripes: 0x3a3e42, r: 0.05, tall: 1.4, crest: 0x4a4e52, n: 10, teeth: 1, headS: 1.6, jaw: 1.3 }, 2.6, 10, 120, 'ambush', 3, '성게도 부숴 먹는 턱을 가진 켈프 숲의 괴물.', { near: 1, dmg: 14, slow: 1, zr: [60, 460] }],
+  ['leopardseal', '레오파드물범', 'whale', { c: 0x5a626a, belly: 0xc9ced2, spots: 0x1e2226, fat: 0.85, dorsal: 0, pec: 0.16, fluke: 0.6, whisk: 1 }, 3.6, 0, 120, 'hunter', 4, '펭귄을 사냥하는 남극의 맹수. 장난치듯 다가와 문다.', { dmg: 20, fast: 1, shallow: 1 }],
+  ['falsekiller', '흑범고래', 'whale', { c: 0x16181c, belly: 0x2a2e34, dorsal: 0.14, pec: 0.12, fat: 0.85 }, 5.5, 5, 250, 'hunter', 4, '무리 지어 상어까지 사냥하는 검은 고래.', { open: 1, dmg: 18, n: 3, pack: 1, fast: 1 }],
+  ['stonefish', '스톤피시', 'fish', { c: 0x6a5a4a, stripes: 0x8a6a5a, bands: 9, h: 0.34, w: 0.3, spines: 1, eye: 0.6, tailH: 0.7 }, 0.9, 3, 60, 'ambush', 4, '돌처럼 위장한 세상에서 가장 독한 물고기.', { near: 1, dmg: 22, slow: 1 }],
+  ['xiph', '시파크티누스', 'fish', { c: 0x5a6a72, belly: 0xc9d2d6, h: 0.2, w: 0.12, teeth: 1, dorsal: 0.6, eyeC: 0xff9a2a }, 6, 80, 380, 'hunter', 5, '불도그 얼굴의 백악기 대형 포식어.', { open: 1, dmg: 26, legend: 1, fast: 1 }],
+  ['cameroceras', '카메로케라스', 'squid', { c: 0x8a5a3a, cone: 0xb5522a, arm: 0.3, spread: 0.25, eye: 0.03 }, 8, 180, 520, 'hunter', 5, '전봇대만 한 껍데기를 가진 오르도비스기의 지배자.', { dmg: 28, legend: 1 }],
+  ['fangtooth', '송곳니고기', 'fish', { c: 0x1e1612, h: 0.34, w: 0.2, teeth: 1, eye: 0.7, tailH: 0.7, dorsal: 0.4 }, 1.2, 380, 800, 'hunter', 3, '몸에 비해 가장 큰 이빨을 가진 심해어.', { dmg: 12, n: 2, pack: 1 }],
+  ['loosejaw', '적색등 드래곤피시', 'serpent', { c: 0x100c10, r: 0.04, n: 10, teeth: 1, jaw: 1.5, gape: 0.7, glow: 0xff2a2a, eyeGlow: 0xff2a2a }, 2, 400, 800, 'hunter', 4, '보이지 않는 붉은 탐조등으로 먹이를 비춘다.', { dmg: 14, fast: 1 }],
+  ['bigfin', '큰지느러미오징어', 'squid', { c: 0xd9d2e0, arm: 2.2, spread: 0.5, eye: 0.03, glow: 0x9ad2ff }, 5, 450, 860, 'ambush', 5, '팔꿈치처럼 꺾인 실 같은 촉수를 늘어뜨린 심해의 유령.', { dmg: 20, slow: 1 }],
+  ['kronos', '크로노사우루스', 'reptile', { c: 0x2a2e3a, belly: 0x9aa0a8, neck: 0.08, head: 2.9, teeth: 1, eyeC: 0xffb02a, ridge: 1 }, 11, 300, 640, 'hunter', 5, '시간의 신 이름을 가진 턱 3m의 플리오사우루스.', { open: 1, dmg: 40, legend: 1 }],
+  ['tylo', '틸로사우루스', 'reptile', { c: 0x3a4a3a, belly: 0xb8c0a0, neck: 0.1, head: 2.3, teeth: 1, tailFin: 1, eyeC: 0xe0ff4a, ridge: 1 }, 13, 60, 300, 'hunter', 5, '상어도 통째로 삼킨 백악기 바다의 도마뱀.', { open: 1, dmg: 36, legend: 1 }],
   // 전설
   ['kraken', '대왕 크라켄', null, {}, 60, 400, 700, 'boss', 6, '배를 통째로 끌고 들어간다는 심해의 괴수. 촉수에 붙잡히면 연타로 탈출하라!', {}],
   ['leviathan', '레비아탄', 'serpent', { c: 0x12202a, stripes: 0x0a141c, belly: 0x2a4a5a, r: 0.03, tall: 1.2, n: 28, plates: 0x1a3a4a, horns: 0xc8d8d0, teeth: 1, glow: 0x3affd0, eyeGlow: 0xff3a2a, jaw: 1.3, gape: 0.5, amp: 0.035 }, 170, 600, 900, 'boss', 6, '해구의 주인. 세상의 끝에서 잠들어 있던 바다의 용.', {}],
 ];
 
-export const SPECIES = S.map(([id, name, builder, opts, size, d0, d1, beh, rar, desc, x]) => ({ id, name, builder, opts, size, d0, d1, beh, rar, desc, ...x }));
+// 상어·고래·포식자는 확실히 크게
+const BIG = (b, beh) => (beh === 'boss' ? 1 : b === 'shark' ? 1.7 : beh === 'hunter' || beh === 'ambush' ? 1.6 : beh === 'giant' ? 1.6 : 1);
+export const SPECIES = S.map(([id, name, builder, opts, size, d0, d1, beh, rar, desc, x]) => ({ id, name, builder, opts, size: Math.round(size * BIG(builder, beh) * 10) / 10, d0, d1, beh, rar, desc, ...x }));
 export const SP = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 export const RAR_NAME = ['', '흔함', '보통', '희귀', '매우 희귀', '전설', '신화'];
 export const RAR_PTS = [0, 5, 12, 30, 70, 160, 400];
@@ -406,7 +436,7 @@ export function instantiate(sp) {
   let last = null;
   for (const p of tpl.parts) {
     let mt = p.m;
-    if (typeof mt === 'string') { mt = swimMat(mt === 'swimV', false, mt === 'swimS'); parts.mat = mt; }
+    if (typeof mt === 'string') { mt = swimMat({ ...SWM[mt], amp: tpl.amp }); (parts.mats = parts.mats || []).push(mt); }
     const m = new THREE.Mesh(p.geo, mt);
     m.position.set(p.p[0], p.p[1], p.p[2]);
     if (p.role === 'child') { last.add(m); continue; }
@@ -430,20 +460,10 @@ export function flatGeo(sp) {
 
 export function animate(c, t, sp) {
   const p = c.parts, w = t * c.wag + c.phase;
+  if (p.mats) for (const m of p.mats) m.userData.u.uPh.value = w;
+  if (p.wingR) { p.wingR.rotation.z = Math.sin(w) * 0.45; p.wingL.rotation.z = -Math.sin(w) * 0.45; }
   switch (c.anim) {
-    case 'swim': p.mat.userData.u.uPh.value = w; break;
-    case 'reptile': p.tail.rotation.y = Math.sin(w) * 0.3; // fallthrough
-    case 'ray': p.wingR.rotation.z = Math.sin(w) * 0.45; p.wingL.rotation.z = -Math.sin(w) * 0.45; break;
     case 'jelly': { const s = 1 + Math.sin(w) * 0.12; p.body.scale.set(s, 2 - s, s); p.tail.scale.y = 1 - Math.sin(w - 0.6) * 0.15; break; }
     case 'squid': { const s = 1 + Math.sin(w) * 0.15; p.tail.scale.set(s, s, 1 - Math.sin(w) * 0.1); break; }
-    case 'serpent': {
-      const segs = p.segs, n = segs.length, A = c.amp;
-      for (let i = 0; i < n; i++) {
-        const f = Math.min(1, i / 3), ph = i * 0.55 - w;
-        segs[i].position.x = Math.sin(ph) * A * f;
-        segs[i].rotation.y = -Math.cos(ph) * A * 0.55 * n * f;
-      }
-      break;
-    }
   }
 }

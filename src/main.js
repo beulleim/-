@@ -134,6 +134,18 @@ function openLab() {
   }));
   openOv('lab');
 }
+const fsEl = document.documentElement;
+const isFs = () => document.fullscreenElement || document.webkitFullscreenElement;
+function goFull() {
+  try {
+    const req = fsEl.requestFullscreen || fsEl.webkitRequestFullscreen;
+    if (!req) { toast('이 브라우저는 전체화면 전환을 지원하지 않습니다<small>아이폰은 공유 → 홈 화면에 추가로 실행하면 전체화면이 됩니다</small>', 6000); return; }
+    if (isFs()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const pr = req.call(fsEl, { navigationUI: 'hide' });
+    if (pr && pr.then) pr.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* 무시 */ } }).catch(() => toast('전체화면이 차단되었습니다<small>앱 안 미리보기에서는 막힐 수 있습니다. 브라우저에서 직접 열어 주세요</small>', 6000));
+  } catch (e) { /* 무시 */ }
+}
+$('bfull').addEventListener('click', goFull);
 $('bcodex').addEventListener('click', openCodex); $('blab').addEventListener('click', openLab);
 
 function discover(sp) {
@@ -241,18 +253,18 @@ function updateShots(dt) {
 function makeCreature(sp, pos) {
   let c;
   if (sp.beh === 'school') {
-    const n = sp.n || 10, smat = sp.glowSchool ? M.glow : swimMat(false, true, true), mesh = new THREE.InstancedMesh(flatGeo(sp), smat, n); mesh.frustumCulled = false;
+    const n = sp.n || 10, smat = sp.glowSchool ? M.glow : swimMat({ inst: 1, scaly: 1 }), mesh = new THREE.InstancedMesh(flatGeo(sp), smat, n); mesh.frustumCulled = false;
     const R = sp.size * 1.3 * Math.cbrt(n) + 0.5, offs = [];
     for (let i = 0; i < n; i++) offs.push(V(rand(-R, R), rand(-R, R) * 0.5, rand(-R, R)));
     c = { obj: mesh, school: true, offs, R, pos: pos.clone(), radius: R, parts: { mat: sp.glowSchool ? null : smat } };
   } else { c = instantiate(sp); c.pos = c.obj.position; c.pos.copy(pos); c.radius = sp.size * 0.5; }
   c.sp = sp; c.dir = V(rand(-1, 1), 0, rand(-1, 1)).normalize(); c.tdir = c.dir.clone(); c.turnT = 0; c.state = 'wander'; c.timer = 0; c.floor = floorY(pos.x, pos.z); c.fT = Math.random() * 0.5;
   c.speed = clamp(1.3 + sp.size * 0.28, 1.4, 5) * (sp.fast ? 1.8 : sp.slow ? 0.45 : 1) * (sp.beh === 'bottom' ? 0.25 : sp.beh === 'drift' ? 0.3 : 1);
-  c.wag = clamp(9 / Math.sqrt(sp.size), 1.1, 11) * (sp.beh === 'drift' ? 0.35 : 1); c.phase = Math.random() * 6; c.scanT = 0; c.hp = 1.5 + sp.size * 0.5; c.fleeT = 0;
+  c.wag = clamp(9 / Math.sqrt(sp.size), 1.1, 11) * (sp.beh === 'drift' ? 0.35 : 1); c.phase = Math.random() * 6; c.scanT = 0; c.hp = 1.5 + sp.size * 0.3; c.fleeT = 0;
   if (sp.beh === 'bottom') c.obj.rotation.y = Math.random() * 6;
   scene.add(c.obj); creatures.push(c); return c;
 }
-function removeCreature(c) { scene.remove(c.obj); if (c.school) c.obj.dispose(); if (c.parts && c.parts.mat) c.parts.mat.dispose(); const i = creatures.indexOf(c); if (i >= 0) creatures.splice(i, 1); if (activeHunter === c) activeHunter = null; }
+function removeCreature(c) { scene.remove(c.obj); if (c.school) c.obj.dispose(); if (c.parts && c.parts.mat) c.parts.mat.dispose(); if (c.parts && c.parts.mats) c.parts.mats.forEach((m) => m.dispose()); const i = creatures.indexOf(c); if (i >= 0) creatures.splice(i, 1); if (activeHunter === c) activeHunter = null; }
 
 const RW = [0, 10, 7, 4.5, 2.6, 1.1];
 let spawnT = 0;
@@ -508,6 +520,13 @@ function updatePlayer(dt) {
   P.pos.addScaledVector(P.vel, dt);
   P.pos.z = clamp(P.pos.z, ZMIN, ZMAX);
   const fy = floorY(P.pos.x, P.pos.z) + 1.4; if (P.pos.y < fy) { P.pos.y = fy; if (P.vel.y < 0) P.vel.y = 0; }
+  // 바위 충돌
+  for (const c of world.colliders) {
+    const dx = P.pos.x - c[0], dy = P.pos.y - c[1], dz = P.pos.z - c[2], rx = c[3] + 0.7, ry = c[4] + 0.7;
+    if (Math.abs(dx) > rx || Math.abs(dz) > rx || Math.abs(dy) > ry) continue;
+    const q = Math.sqrt((dx * dx + dz * dz) / (rx * rx) + (dy * dy) / (ry * ry));
+    if (q < 1 && q > 0.001) { P.pos.set(c[0] + dx / q, c[1] + dy / q, c[2] + dz / q); P.vel.multiplyScalar(0.9); }
+  }
   if (P.pos.y > -0.6) { P.pos.y = -0.6; if (P.vel.y > 0) P.vel.y = 0; }
   const d = depthOf();
   // 수압
@@ -587,7 +606,7 @@ function envFollow() {
 
 $('start').addEventListener('click', () => {
   snd.start(); $('title').style.display = 'none'; $('hud').style.display = 'block'; running = true; last = performance.now(); refreshHudStatic();
-  try { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el)?.catch?.(() => {}); screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch (e) { /* 무시 */ }
+  if (!isFs() && (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen)) goFull();
   tip('start', '바닷속에 오신 것을 환영합니다<small>조준점을 생물에 맞추면 자동으로 스캔됩니다. 위험한 생물은 [공격]으로 작살을 쏴 쫓아내세요</small>');
 });
 requestAnimationFrame(frame);
