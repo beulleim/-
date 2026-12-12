@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { G, M, GB, mat, clamp, lerp, rand, noise2 } from './util.js';
-import { SPECIES, SP, RAR_NAME, RAR_PTS, RAR_COL, TRAIT_NAME, instantiate, flatGeo, animate, swimMat, tube, skin } from './creatures.js';
-import { World, floorY, warpZ, uTime, TEX, ZMIN, ZMAX, KRAKEN_POS, SITES } from './world.js';
+import { SPECIES, SP, RAR_NAME, RAR_PTS, RAR_COL, TRAIT_NAME, instantiate, flatGeo, flatMap, animate, swimMat, tube, skin } from './creatures.js';
+import { World, floorY, warpZ, landZone, uTime, TEX, ZMIN, ZMAX, KRAKEN_POS, SITES } from './world.js';
 import { Sound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
@@ -47,7 +47,7 @@ addEventListener('resize', resize); resize();
 
 const dome = new THREE.Mesh(new THREE.SphereGeometry(440, 24, 16), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, depthWrite: false })); dome.material.defines = { NO_CAUSTIC: 1 }; dome.renderOrder = -10; scene.add(dome);
 // 수면, 빛줄기, 부유물
-const surface = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshBasicMaterial({ color: 0xffffff, map: TEX.surf, side: THREE.DoubleSide }));
+const surface = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshBasicMaterial({ color: 0xffffff, map: TEX.surf, side: THREE.DoubleSide, transparent: true }));
 surface.rotation.x = Math.PI / 2; scene.add(surface);
 TEX.surf.repeat.set(28, 28);
 const rayTex = TEX.ray;
@@ -65,6 +65,11 @@ const ENV = [ // 수심, 안개색, 가시거리, 주변광, 햇빛
   [0, 0x2f9fb0, 78, 1.8, 2.5], [60, 0x1a7896, 82, 1.4, 1.8], [200, 0x0a3d63, 95, 0.8, 0.5], [400, 0x031624, 90, 0.2, 0.05], [620, 0x010509, 90, 0.09, 0], [900, 0x000203, 90, 0.06, 0]];
 const cA = new THREE.Color(), cB = new THREE.Color();
 function applyEnv(d, open = 0) {
+  if (camera.position.y > 0.05) { // 물 밖: 하늘
+    const nk = typeof nightK === 'number' ? nightK : 0, lz = landZone(camera.position.x, camera.position.z);
+    cA.set(lz === 2 ? 0xc4d6e4 : 0x9fd0ee).multiplyScalar(1 - nk * 0.85); scene.fog.color.copy(cA); scene.background.copy(cA); scene.fog.far = 235;
+    hemi.intensity = 2.3 * (1 - nk * 0.8); sun.intensity = 3.0 * (1 - nk * 0.95); rayMat.opacity = 0; pmat.opacity = 0; return;
+  }
   let i = 1; while (i < ENV.length - 1 && d > ENV[i][0]) i++;
   const a = ENV[i - 1], b = ENV[i], t = clamp((d - a[0]) / (b[0] - a[0]), 0, 1);
   cA.set(a[1]).lerp(cB.set(b[1]), t);
@@ -121,7 +126,7 @@ function thumb(sp) {
 function openCodex() {
   $('ccount2').textContent = `${foundCount()} / ${SPECIES.length}`;
   $('cgrid').innerHTML = (save.logs ? `<div class="card" style="grid-column:1/-1"><b>낡은 일지 ${save.logs} / ${JOURNAL.length}</b><span>${JOURNAL.slice(0, save.logs).map((t, i) => (i + 1) + '. ' + t).join('<br>')}</span></div>` : '') + SPECIES.map((s) => {
-    if (!save.found[s.id]) return `<div class="card no"><div class="ph">?</div><b>???</b><span>수심 ${s.d0}~${s.d1}m 부근</span></div>`;
+    if (!save.found[s.id]) return `<div class="card no"><div class="ph">?</div><b>???</b><span>${s.land ? '육지' : `수심 ${s.d0}~${s.d1}m 부근`}</span></div>`;
     const t = thumb(s);
     return `<div class="card">${t ? `<img src="${t}" alt="">` : '<div class="ph">★</div>'}<b style="color:${RAR_COL[s.rar]}">${s.name}</b><span>${RAR_NAME[s.rar]} · ${s.size}m${s.spd ? ' · 속도 ' + s.spd : ''}<br>${s.desc}${s.traits.length ? '<br><i style="color:#7ff0ff;font-style:normal">▸ ' + s.traits.map((t) => TRAIT_NAME[t]).join(', ') + '</i>' : ''}</span></div>`;
   }).join('');
@@ -168,13 +173,14 @@ function openMap() {
   const cols = [[0, [120, 220, 215]], [45, [60, 170, 190]], [120, [30, 110, 160]], [260, [16, 60, 110]], [450, [8, 26, 60]], [640, [4, 8, 24]], [820, [30, 4, 30]]];
   for (let py = 0; py < Hh; py += st) for (let px = 0; px < W; px += st) {
     const wz = z0 + (px / W) * (z1 - z0), wx = P.pos.x + (py / Hh - 0.5) * 2 * xr, d = -floorY(wx, wz);
-    let i = 1; while (i < cols.length - 1 && d > cols[i][0]) i++; const a = cols[i - 1], b = cols[i], t = clamp((d - a[0]) / (b[0] - a[0]), 0, 1), band = Math.floor(d / 40) % 2 ? 0.93 : 1;
+    let i = 1; while (i < cols.length - 1 && d > cols[i][0]) i++; let a = cols[i - 1], b = cols[i], t = clamp((d - a[0]) / (b[0] - a[0]), 0, 1), band = Math.floor(d / 40) % 2 ? 0.93 : 1;
+    if (d < 0) { const lz = landZone(wx, wz), lc = d > -2 ? [233, 220, 174] : lz === 2 ? [236, 242, 246] : [86, 150, 66]; a = b = [0, lc]; band = 1 - Math.min(0.3, -d / 200); }
     for (let yy = 0; yy < st; yy++) for (let xx = 0; xx < st; xx++) { const q = ((py + yy) * W + px + xx) * 4; for (let k = 0; k < 3; k++) img.data[q + k] = (a[1][k] + (b[1][k] - a[1][k]) * t) * band; img.data[q + 3] = 255; }
   }
   x.putImageData(img, 0, 0);
   const X = (wz) => (wz - z0) / (z1 - z0) * W, Y = (wx) => ((wx - P.pos.x) / xr / 2 + 0.5) * Hh;
   x.font = '600 13px sans-serif'; x.textAlign = 'center'; x.fillStyle = 'rgba(255,255,255,.92)'; x.shadowColor = '#000'; x.shadowBlur = 4;
-  for (const [z, n, dd] of [[20, '산호초', '~30m'], [240, '켈프 숲', '~55m'], [600, '푸른 대양', '~250m'], [890, '황혼 지대', '~400m'], [1300, '심해', '~620m'], [1550, '레비아탄 해구', '~800m']]) { x.fillText(n, X(z), 22); x.font = '11px sans-serif'; x.fillText(dd, X(z), 38); x.font = '600 13px sans-serif'; }
+  for (const [z, n, dd] of [[-1100, '빙하기 설원', '육지'], [-500, '공룡의 숲', '육지'], [20, '산호초', '~30m'], [240, '켈프 숲', '~55m'], [600, '푸른 대양', '~250m'], [890, '황혼 지대', '~400m'], [1300, '심해', '~620m'], [1550, '레비아탄 해구', '~800m']]) { x.fillText(n, X(z), 22); x.font = '11px sans-serif'; x.fillText(dd, X(z), 38); x.font = '600 13px sans-serif'; }
   const mark = (wz, wx, label, col) => { x.fillStyle = col; x.beginPath(); x.arc(X(wz), Y(wx), 6, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillText(label, X(wz), Y(wx) - 11); };
   mark(KRAKEN_POS.z, KRAKEN_POS.x, save.found.kraken ? '크라켄 둥지' : '수상한 분화구', '#ff5a6a');
   mark(-25, 0, '출발점', '#7ff0ff');
@@ -300,7 +306,7 @@ const puffGeo = new THREE.SphereGeometry(1, 10, 8);
 function puff(pos, color, size) { const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false })); m.position.copy(pos); m.scale.setScalar(size * 0.3); m.userData = { t: 0, size }; scene.add(m); puffs.push(m); }
 const isThreat = (c) => c.sp.beh === 'hunter' || c.sp.beh === 'ambush';
 const _bd = new THREE.Vector3(), _st = new THREE.Vector3();
-function bodyDist(c, pt) { if (c.school) return c.pos.distanceTo(pt) - c.R; const L = c.sp.size * 0.5, t = clamp(_bd.copy(pt).sub(c.pos).dot(c.dir), -L, L); return _bd.copy(c.pos).addScaledVector(c.dir, t).distanceTo(pt) - c.sp.size * 0.13; }
+function bodyDist(c, pt) { if (c.school) return c.pos.distanceTo(pt) - c.R; if (c.sp.land) { _bd.copy(c.pos); _bd.y += c.sp.size * 0.3; return _bd.distanceTo(pt) - c.sp.size * 0.3; } const L = c.sp.size * 0.5, t = clamp(_bd.copy(pt).sub(c.pos).dot(c.dir), -L, L); return _bd.copy(c.pos).addScaledVector(c.dir, t).distanceTo(pt) - c.sp.size * 0.13; }
 function hitCreature(c, pos, w = weapon()) {
   const sp = c.sp, dmg = w.dmg * (1 + save.up.harpoon * 0.5), threat = isThreat(c);
   puff(pos, w.shock ? 0x4ad2ff : w.freeze ? 0x9af2ff : w.net ? 0xe8e0c0 : threat ? 0x8a0a12 : 0xbfe8ff, Math.min(8, 1.2 + sp.size * 0.12)); if (!w.sonic && !w.beam) snd.fx('stab');
@@ -383,7 +389,7 @@ function updateShots(dt) {
 function makeCreature(sp, pos) {
   let c;
   if (sp.beh === 'school') {
-    const n = sp.n || 10, smat = sp.glowSchool ? M.glow : swimMat({ inst: 1, scaly: 1 }), mesh = new THREE.InstancedMesh(flatGeo(sp), smat, n); mesh.frustumCulled = false;
+    const n = sp.n || 10, smat = sp.glowSchool ? M.glow : swimMat({ inst: 1, scaly: 1, map: flatMap(sp) }), mesh = new THREE.InstancedMesh(flatGeo(sp), smat, n); mesh.frustumCulled = false;
     const R = sp.size * 1.3 * Math.cbrt(n) + 0.5, offs = [];
     for (let i = 0; i < n; i++) offs.push(V(rand(-R, R), rand(-R, R) * 0.5, rand(-R, R)));
     c = { obj: mesh, school: true, offs, R, pos: pos.clone(), radius: R, parts: { mat: sp.glowSchool ? null : smat } };
@@ -403,14 +409,41 @@ function removeCreature(c) { scene.remove(c.obj); if (c.school) c.obj.dispose();
 
 const RW = [0, 10, 7, 4.5, 2.6, 1.1];
 let spawnT = 0;
+function spawnLand() {
+  let n = 0; for (const c of creatures) if (c.sp.land) n++; if (n >= 9) return;
+  const a = P.yaw + PI + rand(-1.6, 1.6), dist = rand(55, 130), x = P.pos.x + Math.sin(a) * dist, z = P.pos.z + Math.cos(a) * dist, gy = floorY(x, z); if (gy < 1.2) return;
+  const zz = warpZ(x, z), pool = SPECIES.filter((s) => s.land && zz > s.zone[0] && zz < s.zone[1] && creatures.filter((c) => c.sp === s).length < (s.beh === 'hunter' ? 1 : 3)); if (!pool.length) return;
+  makeCreature(pool[Math.floor(Math.random() * pool.length)], V(x, gy, z));
+}
+function landAI(c, dt) {
+  const sp = c.sp, toP = tmp.copy(P.pos).sub(c.pos), dist = toP.length();
+  if (c.state === 'dead') { c.timer -= dt; c.obj.rotation.z = Math.min(1.5, c.obj.rotation.z + dt * 1.6); if (c.timer <= 0) removeCreature(c); return; }
+  if (dist > 290 && !c.keep) return removeCreature(c);
+  c.turnT -= dt; let speed = c.speed;
+  if (c.turnT <= 0) { c.turnT = rand(4, 10); c.tdir.set(rand(-1, 1), 0, rand(-1, 1)).normalize(); c.idle = Math.random() < 0.3; }
+  if (sp.beh === 'hunter' && !(c.stun > 0) && c.state !== 'retreat') {
+    if (dist < 80 && P.walk) { c.tdir.copy(toP).setY(0).normalize(); speed *= 1.9; c.idle = false; if (!c.roared) { c.roared = 1; snd.fx('roar', 0.7); P.shake = 0.5; } if (dist < sp.size * 0.42 + 2 && P.hurtT > 1.2) { hurt(sp.dmg || 20); P.vel.addScaledVector(c.dir, 14); snd.fx('roar', 0.5); } }
+    else c.roared = 0;
+  }
+  if (c.state === 'retreat') { c.timer -= dt; c.fleeT = 1; if (c.timer <= 0) c.state = 'wander'; }
+  if (c.fleeT > 0) { c.fleeT -= dt; c.tdir.copy(toP).multiplyScalar(-1).setY(0).normalize(); speed *= 2; c.idle = false; }
+  if (c.stun > 0) { c.stun -= dt; speed = 0; } else if (c.idle) speed = 0;
+  c.dir.lerp(c.tdir, Math.min(1, dt * 1.5)).setY(0).normalize();
+  const nx = c.pos.x + c.dir.x * speed * dt, nz = c.pos.z + c.dir.z * speed * dt, gy = floorY(nx, nz);
+  if (gy < 0.7) { c.tdir.set(-c.dir.x, 0, -Math.abs(c.dir.z) - 0.6).normalize(); c.turnT = 3; speed = 0; } else c.pos.set(nx, gy, nz);
+  tmp2.copy(c.pos).add(c.dir); c.obj.lookAt(tmp2);
+  c.walkK = lerp(c.walkK ?? 0, speed > 0.1 ? 1 : 0, Math.min(1, dt * 5)); c.legT = (c.legT || 0) + dt * Math.max(speed, 0.4) / (sp.size * 0.17);
+  c.wag = 1; c.phase = 0; animate(c, c.legT, sp);
+}
 function spawn() {
+  if (P.pos.y > -4 && floorY(P.pos.x, P.pos.z) > -8) spawnLand();
   const d = depthOf(), cap = mobile ? 34 : 44; if (creatures.length >= cap) return;
   const counts = {}; let hunters = 0;
   for (const c of creatures) { counts[c.sp.id] = (counts[c.sp.id] || 0) + 1; if (c.sp.beh === 'hunter') hunters++; }
   const pfloor = -floorY(P.pos.x, P.pos.z);
   let tot = 0; const cand = [];
   for (const sp of SPECIES) {
-    if (!sp.builder || sp.beh === 'boss') continue;
+    if (!sp.builder || sp.beh === 'boss' || sp.land) continue;
     if (d < sp.d0 - 35 || d > sp.d1 + 30) continue;
     const mx = sp.beh === 'hunter' || sp.beh === 'giant' || sp.legend ? 1 : sp.beh === 'bottom' ? 3 : 2;
     if ((counts[sp.id] || 0) >= mx) continue;
@@ -426,7 +459,7 @@ function spawn() {
   const a = P.yaw + PI + rand(-1, 1) * (Math.random() < 0.7 ? 1.1 : PI);
   const x = P.pos.x + Math.sin(a) * dist, z = P.pos.z + Math.cos(a) * dist;
   if (z < ZMIN - 40 || z > ZMAX + 60) return;
-  const fy = floorY(x, z), fd = -fy;
+  const fy = floorY(x, z), fd = -fy; if (fy > -3) return;
   if (sp.open && fd < 85) return;
   if (sp.zr) { const zz = warpZ(x, z); if (zz < sp.zr[0] || zz > sp.zr[1]) return; }
   let y;
@@ -449,6 +482,7 @@ function hurt(dmg, msg) {
 
 function updateCreature(c, dt) {
   const sp = c.sp, beh = sp.beh, toP = tmp.copy(P.pos).sub(c.pos), dist = toP.length();
+  if (sp.land) return landAI(c, dt);
   if (c.pet || c.calf || c.trapped) return specialAI(c, dt);
   if (!c.keep && !c.bounty && dist > (sp.size > 6 ? Math.max(260, sp.size * 1.6 + 160) : 175)) return removeCreature(c);
   c.fT -= dt; if (c.fT <= 0) { c.fT = 0.4 + Math.random() * 0.2; c.floor = floorY(c.pos.x, c.pos.z); }
@@ -664,7 +698,7 @@ function updateScan(dt) {
     const ang = Math.acos(clamp(tmp.dot(fwd) / dist, -1, 1)), lim = Math.max(0.13, Math.atan((size * 0.55) / dist) + 0.07);
     if (ang < lim && ang / lim < bestA) { bestA = ang / lim; best = c; }
   };
-  for (const c of creatures) test(c, c.pos, c.school ? c.R * 2 : c.sp.size);
+  for (const c of creatures) test(c, c.sp.land ? tmp3.copy(c.pos).setY(c.pos.y + c.sp.size * 0.3) : c.pos, c.school ? c.R * 2 : c.sp.size);
   if (kraken && kraken.awake) test(kraken, kraken.pos, 80);
   if (levi) { test(levi, levi.pos, 60); tmp2.copy(levi.pos).addScaledVector(levi.dir, levi.sp.size * 0.4); test(levi, tmp2, 60); }
   const ring = $('ring'), lbl = $('scanlbl');
@@ -690,12 +724,15 @@ function updatePlayer(dt) {
   P.boost = wantBoost && !P.grabbed;
   const cp = Math.cos(P.pitch);
   fwd.set(-Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp); right.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
-  const sp = (7 * (1 + save.up.speed * 0.2)) * (P.boost ? 3.1 : 1);
+  if (P.walk) { fwd.y = 0; fwd.normalize(); }
+  const sp = (7 * (1 + save.up.speed * 0.2)) * (P.boost ? (P.walk ? 2.4 : 3.1) : 1);
   tmp.set(0, 0, 0).addScaledVector(fwd, jy).addScaledVector(right, jx); tmp.y += upv; if (P.boost && tmp.lengthSq() > 0.01) tmp.normalize(); else if (tmp.lengthSq() > 1) tmp.normalize();
   if (!P.grabbed && !P.dead) P.vel.lerp(tmp.multiplyScalar(sp), Math.min(1, dt * (tmp.lengthSq() > 0.01 ? 10 : 2.2))); else P.vel.multiplyScalar(Math.max(0, 1 - dt * 2));
   P.pos.addScaledVector(P.vel, dt);
   P.pos.z = clamp(P.pos.z, ZMIN, ZMAX);
-  const fy = floorY(P.pos.x, P.pos.z) + 1.4; if (P.pos.y < fy) { P.pos.y = fy; if (P.vel.y < 0) P.vel.y = 0; }
+  const gy = floorY(P.pos.x, P.pos.z), fy = gy + 1.4; if (P.pos.y < fy) { P.pos.y = fy; if (P.vel.y < 0) P.vel.y = 0; }
+  const wasWalk = P.walk; P.walk = gy > -1.5 && P.pos.y > gy + 0.5 && P.pos.y > -2.2;
+  if (P.walk) { P.pos.y += (gy + 1.7 - P.pos.y) * Math.min(1, dt * 10); P.vel.y = 0; if (!wasWalk) tip('land', '육지에 올라왔습니다<small>조이스틱으로 걷고, 물에 들어가면 다시 헤엄칩니다</small>'); }
   // 바위 충돌
   for (const c of world.colliders) {
     const dx = P.pos.x - c[0], dy = P.pos.y - c[1], dz = P.pos.z - c[2], rx = c[3] + 0.7, ry = c[4] + 0.7;
@@ -703,7 +740,7 @@ function updatePlayer(dt) {
     const q = Math.sqrt((dx * dx + dz * dz) / (rx * rx) + (dy * dy) / (ry * ry));
     if (q < 1 && q > 0.001) { P.pos.set(c[0] + dx / q, c[1] + dy / q, c[2] + dz / q); P.vel.multiplyScalar(0.9); }
   }
-  if (P.pos.y > -0.6) { P.pos.y = -0.6; if (P.vel.y > 0) P.vel.y = 0; }
+  if (!P.walk && P.pos.y > -0.6) { P.pos.y = -0.6; if (P.vel.y > 0) P.vel.y = 0; }
   const d = depthOf();
   // 수압
   const lim = HULL[save.up.hull];
@@ -741,9 +778,10 @@ function updateHud(dt) {
   $('arrow').style.transform = `rotate(${Math.atan2(-Math.sin(P.yaw), -Math.cos(P.yaw))}rad)`;
   if (hudT > 0) return; hudT = 0.12;
   let z = ZONES.find((q) => d < q[0]); const zz = warpZ(P.pos.x, P.pos.z);
+  if (P.walk) z = [[0, '해변', '파도 소리가 들리는 모래사장'], [0, '공룡의 숲', '거대한 발자국이 찍힌 정글'], [0, '빙하기 설원', '매머드가 걷는 얼어붙은 땅']][landZone(P.pos.x, P.pos.z)];
   if (d < 60 && zz > 90 && zz < 410) z = [60, '켈프 숲', '하늘까지 뻗은 해초의 숲'];
   if (z[1] !== zoneName) { zoneName = z[1]; showZone(z[1], z[2]); if (d > 150) snd.fx('ping'); }
-  $('depth').firstChild.textContent = Math.round(d) + 'm'; $('depth').lastChild.textContent = zoneName; if ($('mis').textContent !== misText()) $('mis').textContent = misText();
+  $('depth').firstChild.textContent = d < 0 ? '해발 ' + Math.round(-d) + 'm' : Math.round(d) + 'm'; $('depth').lastChild.textContent = zoneName; if ($('mis').textContent !== misText()) $('mis').textContent = misText();
   // 심장 박동
   heartT -= 0.12; const tense = P.hp < 35 || activeHunter || P.grabbed || (levi && levi.state === 'pass');
   if (tense && heartT <= 0) { snd.fx('heart'); heartT = activeHunter && activeHunter.state === 'charge' ? 0.45 : 0.85; }
@@ -794,7 +832,7 @@ function addTreasure(pos, type, val) {
   const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 0), M.glow.clone()); m.material.vertexColors = false; m.material.color.set(type === 'relic' ? 0xff9a3a : 0xffe27a); m.position.copy(pos); scene.add(m);
   world.treasures.push({ id: 'ev' + Math.random(), chunk: 'ev', mesh: m, pos: m.position, type, val });
 }
-const hunterPool = (d) => SPECIES.filter((s) => s.beh === 'hunter' && !s.legend && s.builder && d >= s.d0 - 20 && d <= s.d1 + 20);
+const hunterPool = (d) => SPECIES.filter((s) => s.beh === 'hunter' && !s.land && !s.legend && s.builder && d >= s.d0 - 20 && d <= s.d1 + 20);
 
 // 낮과 밤 (6분 주기)
 let nightK = 0, wasNight = false, bloomT = 0;
@@ -820,9 +858,10 @@ function specialAI(c, dt) {
   if (c.pet) {
     let best = null, bd = 90 * 90;
     for (const t of world.treasures) { const d = t.pos.distanceToSquared(P.pos); if (d < bd) { bd = d; best = t; } }
-    if (best) { target.copy(best.pos).setY(best.pos.y + 2.5 + Math.sin(time * 2) * 1); target.x += Math.cos(time * 1.2) * 3; target.z += Math.sin(time * 1.2) * 3; if (petFound !== best.id) { petFound = best.id; snd.fx('chirp'); toast('파도가 무언가를 찾았다! 돌고래를 따라가 보자', 2600); } }
+    if (P.walk) target.copy(c.pos).addScaledVector(c.dir, 3);
+    else if (best) { target.copy(best.pos).setY(best.pos.y + 2.5 + Math.sin(time * 2) * 1); target.x += Math.cos(time * 1.2) * 3; target.z += Math.sin(time * 1.2) * 3; if (petFound !== best.id) { petFound = best.id; snd.fx('chirp'); toast('파도가 무언가를 찾았다! 돌고래를 따라가 보자', 2600); } }
     else { camera.getWorldDirection(fwd); target.copy(P.pos).addScaledVector(fwd, 7); target.x += Math.cos(time * 0.5) * 5; target.z += Math.sin(time * 0.5) * 5; target.y += 1.5 + Math.sin(time * 0.8) * 1.5; }
-    if (dist > 170) c.pos.copy(around(25, rand(-2, 2)));
+    if (dist > 170 && !P.walk) c.pos.copy(around(25, rand(-2, 2)));
   } else { // 새끼 고래: 가까이 있으면 따라온다
     if (dist < 55) target.copy(P.pos).addScaledVector(toP, -14 / (dist || 1)); else target.copy(c.pos).addScaledVector(c.dir, 5);
   }
@@ -836,7 +875,7 @@ function specialAI(c, dt) {
 let bounty = null, bountyT = 100;
 function updateBounty(dt) {
   if (bounty) { if (!creatures.includes(bounty) || bounty.state === 'dead') bounty = null, bountyT = rand(120, 200); else if (bounty.pos.distanceTo(P.pos) > 700) { removeCreature(bounty); bounty = null; bountyT = 60; } return; }
-  bountyT -= dt; if (bountyT > 0 || P.dead) return;
+  bountyT -= dt; if (bountyT > 0 || P.dead || P.walk) return;
   const pool = hunterPool(depthOf()); if (!pool.length || -floorY(P.pos.x, P.pos.z) < 40) { bountyT = 30; return; }
   const sp = pool[Math.floor(Math.random() * pool.length)], c = makeCreature(sp, around(170, rand(-PI, PI)));
   c.bounty = { name: ['외눈박이', '흉터투성이', '굶주린', '늙은 왕', '그림자'][Math.floor(Math.random() * 5)] + ' ' + sp.name, reward: 110 + sp.rar * 40 };
@@ -909,7 +948,7 @@ const EVENTS = {
 function updateEvents(dt) {
   updateDay(); ensurePet(); updateBounty(dt); updateSites(); mis('depth', depthOf(), true);
   if (ev) { ev.t -= dt; const E = EVENTS[ev.id]; if (E.update && ev.t > 0) E.update(ev, dt); if (ev.t <= 0 || P.dead) { if (E.end) E.end(ev); ev = null; evT = rand(45, 80); } return; }
-  evT -= dt; if (evT > 0 || P.dead) return;
+  evT -= dt; if (evT > 0 || P.dead || P.walk) return;
   const d = depthOf(), f = -floorY(P.pos.x, P.pos.z), ids = Object.keys(EVENTS).filter((k) => EVENTS[k].ok(d, f) && k !== updateEvents.last);
   if (!ids.length) { evT = 20; return; }
   const id = ids[Math.floor(Math.random() * ids.length)]; updateEvents.last = id; ev = { id, ...EVENTS[id].start() };
@@ -937,7 +976,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 function envFollow() {
-  const c = camera.position; surface.position.set(c.x, 0, c.z); dome.position.copy(c); glare.position.set(c.x + 25, -0.4, c.z + 15); glare.material.opacity = 0.9 * Math.max(0, 1 + c.y / 120) * (1 - nightK); scene.fog.near = time; TEX.surf.offset.set(time * 0.004 + c.x / 900 * 28, time * 0.003 - c.z / 900 * 28);
+  const c = camera.position; surface.position.set(c.x, 0, c.z); dome.position.copy(c); dome.material.color.copy(c.y > 0.05 ? scene.fog.color : cB.set(0)); surface.material.color.set(c.y > 0.05 ? 0x2f93b4 : 0xffffff); surface.material.opacity = c.y > 0.05 ? 0.88 : 1; world.R = c.y > 0.05 ? 3 : 2; glare.position.set(c.x + 25, -0.4, c.z + 15); glare.material.opacity = 0.9 * Math.max(0, 1 + c.y / 120) * (1 - nightK); scene.fog.near = time; TEX.surf.offset.set(time * 0.004 + c.x / 900 * 28, time * 0.003 - c.z / 900 * 28);
   for (const r of rays) { const u = r.userData; r.position.set(c.x + (((u.x - c.x) % 140) + 140) % 140 - 70, -38, c.z + (((u.z - c.z) % 140) + 140) % 140 - 70); r.rotation.set(0, Math.atan2(c.x - r.position.x, c.z - r.position.z), 0.12 + Math.sin(time * 0.3 + u.t) * 0.04); }
   const a = pgeo.attributes.position.array; snow.position.set(0, 0, 0);
   for (let i = 0; i < NP * 3; i += 3) { a[i] = c.x + (((a[i] - c.x) % 50) + 75) % 50 - 25; a[i + 1] = c.y + (((a[i + 1] - time * 0.0 - c.y) % 50) + 75) % 50 - 25; a[i + 2] = c.z + (((a[i + 2] - c.z) % 50) + 75) % 50 - 25; }

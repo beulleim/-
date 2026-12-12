@@ -6,8 +6,8 @@ export { TEX };
 
 export const CH = 64, SEG = 40;
 const PI = Math.PI, H = PI / 2;
-const PROF = [[-220, 1], [-120, 8], [0, 18], [100, 28], [350, 52], [430, 72], [520, 200], [700, 265], [900, 400], [1100, 445], [1250, 560], [1380, 640], [1460, 800], [1640, 812], [1720, 640], [1820, 480]];
-export const ZMIN = -150, ZMAX = 1760;
+const PROF = [[-1500, -75], [-1250, -42], [-950, -26], [-700, -18], [-420, -12], [-300, -5], [-250, -1.5], [-220, 1], [-120, 8], [0, 18], [100, 28], [350, 52], [430, 72], [520, 200], [700, 265], [900, 400], [1100, 445], [1250, 560], [1380, 640], [1460, 800], [1640, 812], [1720, 640], [1820, 480]];
+export const ZMIN = -1440, ZMAX = 1760;
 export const KRAKEN_POS = new THREE.Vector3(40, 0, 1185);
 export const SITES = [{ id: 'crystal', name: '수정 동굴', x: 190, z: 265 }, { id: 'fleet', name: '난파 함대', x: -170, z: 585 }, { id: 'city', name: '침몰한 도시', x: 150, z: 930 }, { id: 'grave', name: '고래 무덤', x: -150, z: 1290 }];
 
@@ -32,8 +32,14 @@ export function floorY(x, z) {
   // 크라켄 둥지: 움푹한 분화구
   const kd = Math.hypot(x - KRAKEN_POS.x, z - KRAKEN_POS.z);
   if (kd < 200) { const k = 1 - kd / 200; h = lerp(h, 600, k * k * (3 - 2 * k)); }
-  return -Math.max(2.5, h);
+  const ys = -Math.max(2.5, h);
+  if (d >= 8) return ys;
+  // 해안과 육지: 완만한 해변에서 언덕, 산으로
+  let yl = -d;
+  if (d < 0) { const up = -d; yl = up + (fbm(x / 90, z / 90, 3, 31) - 0.35) * clamp(up * 0.9, 0, 24) + (up > 3 ? (noise2(x / 17, z / 17, 33) - 0.5) * 1.8 : 0); if (up > 30) yl += Math.pow(noise2(x / 55, z / 55, 35), 2) * (up - 30) * 1.6; yl = Math.max(yl, 0.4 + up * 0.15); }
+  const k = clamp((d - 4) / 4, 0, 1); return lerp(yl, ys, k);
 }
+export const landZone = (x, z) => { const zz = warpZ(x, z); return zz > -275 ? 0 : zz > -700 ? 1 : 2; }; // 해변, 공룡의 숲, 빙하기 설원
 
 // ---------- 머티리얼 ----------
 export const uTime = { value: 0 };
@@ -92,8 +98,8 @@ const CORAL = [0xff5f8a, 0xff8a5c, 0xffc14a, 0xd655b8, 0x8a5ed0, 0xf2e85a, 0xff6
 const pick = (r, a) => a[Math.floor(r() * a.length)];
 const shade = (hex, k) => _c1.set(hex).multiplyScalar(k).getHex();
 
-function rockColor(deep, D) {
-  const base = D < 90 ? 0x3d5550 : D < 420 ? 0x3a4046 : 0x1e2026, top = D < 90 ? 0x6f8a78 : D < 420 ? 0x565c60 : 0x2c2e34;
+function rockColor(deep, D, land = 0) {
+  const base = land ? 0x5a554a : D < 90 ? 0x3d5550 : D < 420 ? 0x3a4046 : 0x1e2026, top = land === 2 ? 0xf0f4f6 : land ? 0x8a8474 : D < 90 ? 0x6f8a78 : D < 420 ? 0x565c60 : 0x2c2e34; if (land) D = 999;
   return (v, n) => {
     const t = noise2(v.x * 0.45 + v.y * 0.3, v.z * 0.45 - v.y * 0.2, 71), u = clamp(n.y * 0.6 + 0.4, 0, 1);
     _c1.set(base).lerp(_c2.set(top), u * (0.5 + t * 0.6));
@@ -141,7 +147,26 @@ function card(cards, r, x, y, z, w, h, colIdx, color, sway) {
   const a = r() * PI, ca = Math.cos(a), sa = Math.sin(a), ln = (r() - 0.5) * 0.3;
   for (let k = 0; k < (colIdx === 1 ? 1 : 2); k++) { const c = k ? -sa : ca, s = k ? ca : sa; cards.strip([[x, y - 0.1, z], [x + ln * h * 0.5, y + h * 0.5, z], [x + ln * h, y + h, z]], [c, 0, s], w, colIdx, color, 0, sway, [0, 1, 0]); }
 }
+// 나무: 야자, 활엽수, 침엽수
+function tree(gb, cards, r, x, y, z, kind) {
+  const h = kind === 'palm' ? 6 + r() * 4 : kind === 'pine' ? 8 + r() * 7 : 7 + r() * 8, bark = kind === 'pine' ? 0x4a3626 : 0x6a5236;
+  if (COL) COL.push([x, y + h * 0.4, z, 0.5, h * 0.45]);
+  if (kind === 'palm') {
+    const lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5; for (let i = 0; i < 5; i++) gb.add(stalk, mat([x + lx * i * i * 0.12, y + (i + 0.5) * h / 5, z + lz * i * i * 0.12], [lz * 0.3, 0, -lx * 0.3], [0.28 - i * 0.025, h / 5 * 1.05, 0.28 - i * 0.025]), i % 2 ? 0x8a7250 : 0x7a6444);
+    const tx = x + lx * 16 * 0.12, tz = z + lz * 16 * 0.12, ty = y + h;
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.3 + r(), ca = Math.cos(a), sa = Math.sin(a), L = 3.2 + r() * 1.6; cards.strip([[tx, ty, tz], [tx + ca * L * 0.4, ty + L * 0.3, tz + sa * L * 0.4], [tx + ca * L * 0.8, ty + L * 0.1, tz + sa * L * 0.8], [tx + ca * L * 1.1, ty - L * 0.45, tz + sa * L * 1.1]], [-sa, 0.2, ca], 0.75, 0, 0x8fd060, 0.02, 0.18, [ca * 0.3, 1, sa * 0.3]); }
+    for (let i = 0; i < 3; i++) gb.add(G.sph, mat([tx + (r() - 0.5) * 0.6, ty - 0.3, tz + (r() - 0.5) * 0.6], 0, 0.22), 0x5a4426);
+  } else if (kind === 'pine') {
+    gb.add(stalk, mat([x, y + h * 0.25, z], 0, [0.3, h * 0.5, 0.3]), bark);
+    for (let i = 0; i < 4; i++) gb.add(G.cone, mat([x, y + h * (0.32 + i * 0.19), z], 0, [h * (0.3 - i * 0.055), h * 0.3, h * (0.3 - i * 0.055)]), (v) => (v.y > y + h * (0.36 + i * 0.19) ? 0xf2f6f8 : i % 2 ? 0x2f5a3a : 0x275032), { sway: 0.03 });
+  } else {
+    gb.add(stalk, mat([x, y + h * 0.3, z], [(r() - 0.5) * 0.15, 0, (r() - 0.5) * 0.15], [0.42, h * 0.62, 0.42]), bark);
+    for (let i = 0; i < 4; i++) { const s = h * (0.26 + r() * 0.14), flat = kind === 'acacia' ? 0.35 : 0.75; gb.add(pick(r, ROCK_LO), mat([x + (r() - 0.5) * h * 0.4, y + h * (0.62 + r() * 0.22), z + (r() - 0.5) * h * 0.4], [0, r() * 6, 0], [s, s * flat, s]), (v, n) => (n.y > 0.2 ? (i % 2 ? 0x4f9a3a : 0x66ad42) : 0x2f6a2a), { sway: 0.05 }); }
+    for (let i = 0; i < 3; i++) gb.add(stalk, dirMat([x, y + h * 0.5, z], [r() - 0.5, 0.8, r() - 0.5], h * 0.3, 0.12), bark);
+  }
+}
 function coral(gb, cards, r, x, y, z, s) {
+  if (y > -1.5) return;
   const t = Math.floor(r() * 9), c = pick(r, CORAL);
   if (t === 0 || t === 1) { // 가지산호
     for (let i = 0; i < 6; i++) {
@@ -188,7 +213,7 @@ export class World {
     this.treasures = []; this.vents = []; this.colliders = [];
   }
   update(px, pz) {
-    const cx = Math.floor(px / CH), cz = Math.floor(pz / CH), R = 2;
+    const cx = Math.floor(px / CH), cz = Math.floor(pz / CH), R = this.R || 2;
     for (const [k, c] of this.chunks) if (Math.abs(c.cx - cx) > R + 1 || Math.abs(c.cz - cz) > R + 1) this.drop(k, c);
     let best = null, bd = 1e9;
     for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
@@ -222,6 +247,14 @@ export class World {
       const rk = clamp((slope - 0.38) * 2.6, 0, 1);
       c.lerp(c2.set(d < 90 ? 0x40574f : 0x2a2e34), rk);
       if (d < 80) { if (rk > 0.3 && n2 > 0.6) c.lerp(c2.set(0xa56ac0), 0.5); else if (rk > 0.3 && n2 < 0.3) c.lerp(c2.set(0x6f8a3a), 0.4); else if (nz > 0.74) c.lerp(c2.set(0xb08ad0), 0.35); }
+      if (y > 0.3) { // 육지 색
+        const lz = warpZ(x, z);
+        if (y < 2.4) c.set(0xe9dcae).lerp(c2.set(0xd9c88e), nz);
+        else if (lz > -700) c.set(0x3f7a30).lerp(c2.set(0x6f9f42), nz);
+        else if (lz > -900) c.set(0x6f9f42).lerp(c2.set(0xe8f0f4), clamp((-700 - lz) / 200, 0, 1));
+        else c.set(0xf2f6f9).lerp(c2.set(0xcfdbe4), nz);
+        if (y >= 2.4) c.lerp(c2.set(lz > -800 ? 0x6a6252 : 0x8a8e94), rk);
+      }
       c.multiplyScalar(0.88 + n2 * 0.24);
       col[p] = c.r; col[p + 1] = c.g; col[p + 2] = c.b;
     }
@@ -235,7 +268,8 @@ export class World {
     const r = rng(cx * 7919 + cz * 104729 + 13), gb = new GB(), gl = new GB(), cards = new Cards(); COL = [];
     const at = () => { const x = ox + r() * CH, z = oz + r() * CH; return [x, floorY(x, z), z]; };
     const mid = floorY(ox + CH / 2, oz + CH / 2), D = -mid, zz = warpZ(ox + CH / 2, oz + CH / 2);
-    const rockCol = rockColor(0, D);
+    const land = mid > 0.6, lzone = zz > -275 ? 0 : zz > -700 ? 1 : 2;
+    const rockCol = rockColor(0, D, land ? (lzone === 2 ? 2 : 1) : 0);
     const tre = (x, y, z, type, val, i) => {
       const id = key + ':' + i; if (this.save.got[id]) return;
       const g2 = new GB();
@@ -248,10 +282,16 @@ export class World {
     };
     const garden = (tops) => { for (const [x, y, z, s] of tops) for (let i = 0; i < 4; i++) { const px = x + (r() - 0.5) * s, pz = z + (r() - 0.5) * s; coral(gb, cards, r, px, y - Math.hypot(px - x, pz - z) * 0.35, pz, 0.7 + r() * 1.1); } };
 
-    if (D < 85) { // 얕은 바다: 산호, 해초
+    if (land) { // 육지 식생
+      const kind = lzone === 2 ? 'pine' : lzone === 0 ? 'palm' : null;
+      for (let i = 0; i < (lzone === 1 ? 15 : lzone === 2 ? 7 : 5); i++) { const [x, y, z] = at(); if (y < 2.6) continue; if (lzone === 1 && noise2(x / 50, z / 50, 66) < 0.33) continue; tree(gb, cards, r, x, y, z, kind || (y < 5 ? 'palm' : r() < 0.25 ? 'acacia' : 'broad')); }
+      if (lzone !== 2) for (let i = 0; i < 70; i++) { const [x, y, z] = at(); if (y > 2.6) card(cards, r, x, y, z, 0.8, 0.7 + r() * 1.1, 2, 0xffffff, 0.16); }
+      if (lzone === 1) for (let i = 0; i < 26; i++) { const [x, y, z] = at(); if (y > 2.6) card(cards, r, x, y, z, 1.1, 1.4 + r() * 1.4, 3, 0x4fb040, 0.14); }
+      if (r() < 0.5) { const [x, y, z] = at(); if (y > 3) formation(gb, r, x, y, z, 4 + r() * 6, rockCol, 1.2); }
+    } else if (D < 85) { // 얕은 바다: 산호, 해초
       const nCoral = D < 45 ? 90 : 36;
       for (let i = 0; i < nCoral; i++) { const [x, y, z] = at(); if (noise2(x / 30, z / 30, 21) > 0.3) coral(gb, cards, r, x, y, z, 0.7 + r() * 1.9); }
-      for (let i = 0; i < 40; i++) { const [x, y, z] = at(); if (noise2(x / 40, z / 40, 33) > 0.46) card(cards, r, x, y, z, 0.7, 1 + r() * 1.3, 2, 0xffffff, 0.2); }
+      for (let i = 0; i < 40; i++) { const [x, y, z] = at(); if (y < -1.5 && noise2(x / 40, z / 40, 33) > 0.46) card(cards, r, x, y, z, 0.7, 1 + r() * 1.3, 2, 0xffffff, 0.2); }
       if (zz > 70 && zz < 420) { // 켈프 숲
         for (let i = 0; i < 30; i++) { const [x, y, z] = at(); const d = -y; if (noise2(x / 45, z / 45, 44) > 0.3 && d > 10) for (let q = 0, nq = 1 + Math.floor(r() * 3); q < nq; q++) { const kx = x + (r() - 0.5) * 1.6, kz = z + (r() - 0.5) * 1.6; kelp(gb, cards, r, kx, floorY(kx, kz), kz, Math.min(d - 1.5, 20 + r() * 20)); } }
       }

@@ -25,7 +25,7 @@ C.fog_pars_fragment = `#ifdef USE_FOG
 #endif`;
 C.fog_fragment = `#ifdef USE_FOG
  float dW_ = -vWPos.y;
- float cs_ = clamp(1.0 - dW_ / 85.0, 0.0, 1.0) * clamp(1.0 - vFogDepth / (fogFar * 0.9), 0.0, 1.0);
+ float cs_ = clamp(1.0 - dW_ / 85.0, 0.0, 1.0) * clamp(1.0 - vFogDepth / (fogFar * 0.9), 0.0, 1.0) * step(0.0, dW_);
  #ifndef NO_CAUSTIC
  if (cs_ > 0.01) {
   vec2 cp_ = mod(vWPos.xz * 0.22 + vWPos.y * 0.07, 6.2831853) - 250.0;
@@ -37,6 +37,7 @@ C.fog_fragment = `#ifdef USE_FOG
  float up_ = smoothstep(-0.45, 0.85, vd_.y);
  float sh_ = clamp(1.0 - (-cameraPosition.y) / 140.0, 0.0, 1.0);
  vec3 fc_ = mix(fogColor * 0.42, fogColor * (1.0 + 0.75 * sh_) + vec3(0.05, 0.12, 0.11) * sh_, up_);
+ if (cameraPosition.y > 0.0) fc_ = mix(fogColor * 0.94, fogColor * 1.06, up_); // 물 밖: 하늘빛 안개
  float ff_ = 1.0 - exp(-pow(vFogDepth / fogFar * 1.9, 1.35));
  gl_FragColor.rgb = mix(gl_FragColor.rgb, fc_, ff_);
 #endif`;
