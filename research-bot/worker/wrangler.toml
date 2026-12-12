@@ -1,0 +1,8 @@
+name = "research-bot-relay"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+GITHUB_REPO = "beulleim/-"
+GITHUB_REF = "claude/pensive-thompson-smkty2"
+ALLOWED_CHAT_ID = "" # 처음엔 비워 두고, 봇이 알려 준 채팅방 ID를 넣은 뒤 다시 배포
